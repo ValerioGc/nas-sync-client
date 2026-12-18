@@ -13,6 +13,7 @@
     "allow-probe-nas",
     "allow-connect-nas",
     "allow-move-nas",
+    "allow-check-connection",
     "allow-disconnect-nas",
     "allow-nas-folders",
     "allow-pick-folder",

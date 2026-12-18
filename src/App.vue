@@ -210,14 +210,18 @@ function openRule(sync: SyncView | null) {
             </button>
           </div>
 
+          <p class="body_copy panel_description">
+            {{ tab === 'syncs' ? t('syncsDescription') : t('historyDescription') }}
+          </p>
+
           <div
             v-if="tab === 'syncs'"
             id="panel_syncs"
+            class="panel_content"
             role="tabpanel"
             aria-labelledby="tab_syncs"
             data-testid="panel_syncs"
           >
-            <p class="body_copy panel_description">{{ t('syncsDescription') }}</p>
             <SyncList
               v-if="snapshot.syncs.length"
               :syncs="snapshot.syncs"
@@ -239,11 +243,12 @@ function openRule(sync: SyncView | null) {
           <div
             v-else
             id="panel_history"
+            class="panel_content"
             role="tabpanel"
+            tabindex="0"
             aria-labelledby="tab_history"
             data-testid="panel_history"
           >
-            <p class="body_copy panel_description">{{ t('historyDescription') }}</p>
             <HistoryList :entries="history" :syncs="snapshot.syncs" />
           </div>
         </section>
@@ -354,12 +359,24 @@ h1 {
 
 .panel {
   @include surface($radius: $radius_large, $shadow: var(--panel-shadow));
+  @extend %stack;
+  min-height: $panel_min_height;
   overflow: hidden;
-  flex-shrink: 0;
+}
+
+// The page stays still and only the rows of the panel scroll.
+.panel_content {
+  min-height: 0;
+  overflow: auto;
+
+  &:focus-visible {
+    outline-offset: -$focus_width;
+  }
 }
 
 .panel_header {
   @extend %panel_header;
+  flex-shrink: 0;
   flex-wrap: wrap;
 }
 
@@ -400,6 +417,7 @@ h1 {
 }
 
 .panel_description {
+  flex-shrink: 0;
   padding: $space_4 $space_6;
   font-size: $font_small;
 }

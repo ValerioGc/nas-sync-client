@@ -12,10 +12,11 @@ the NAS, through the `nas-sync-manager` application installed on the NAS. The de
 - Sync rules between a folder of the computer and a folder of a data disk of the NAS, two-way,
   computer to NAS or NAS to computer; pause, resume, edit and removal.
 - Per-sync and overall states covering synced, syncing, paused, and disconnected operation.
-- The history of the updated files, kept on the computer.
+- The history of the updated files, kept on the computer, with the changes still waiting for the
+  NAS.
 - A tray icon with the state, a menu to pause or resume, open the client or quit, and a summary
   window with the state and the last updated files.
-- Options for the NAS address, disconnection, notifications, startup with the system, and
+- Options for the NAS address, a step-by-step check of the connection, disconnection, notifications, startup with the system, and
   bandwidth limits.
 
 ## Getting started

@@ -31,6 +31,7 @@ Credential Manager on Windows, the Secret Service on Linux). The frontend adds n
 | `backend/src/engine.rs`                | Syncthing as a supervised child process and its API.                  |
 | `backend/src/tray.rs`, `notices.rs`    | Tray icon, menu, summary placement and notifications.                 |
 | `backend/src/settings.rs`, `secret.rs` | `client.json` and the private key in the protected storage.           |
+| `backend/src/check.rs`, `log.rs`       | Step-by-step check of the link, name lookup, and `client.log`.        |
 | `backend/src/discovery.rs`             | The discovery of NAS Finder, without a saved list.                    |
 | `scripts/build/engine.mjs`             | Download and SHA-256 check of the official Syncthing release.         |
 
@@ -43,6 +44,7 @@ Credential Manager on Windows, the Secret Service on Linux). The frontend adds n
 | `probe_nas`                                        | Reaches the gateway and returns the authority fingerprint.           |
 | `connect_nas`                                      | Certificate issue, pairing and link, with the confirmed fingerprint. |
 | `move_nas`, `disconnect_nas`                       | New address of the same authority; unpairing.                        |
+| `check_connection`                                 | Address, gateway, pairing, engine, sync port and link, one by one.   |
 | `nas_folders`, `pick_folder`                       | Folders of the NAS disks; folder dialog of the system.               |
 | `create_sync`, `update_sync`, `remove_sync`        | Syncs of this computer, through the NAS.                             |
 | `set_paused`, `save_preferences`, `set_appearance` | Pause of every sync, options, language and theme.                    |
@@ -104,8 +106,20 @@ taken as chosen. `forbidden()` refuses the top of a disk, the home folder whole,
 system and those of the application. Each folder keeps for 30 days in `.stversions` what the NAS
 deleted or replaced (versioning `trashcan`).
 
+The bundled engine is a static program and resolves names such as `nas.local` to the loopback. The
+client resolves the host with the system resolver and gives the engine the resulting addresses, again
+at each reading of the syncs, so a new address of the NAS is followed. The engine tries the NAS
+every 10 seconds. `lastDialStatus` of the engine says why it failed, and the client reports
+`sync_port_unreachable` when the gateway answers and the sync port does not.
+
+`client.log`, beside `client.json`, records the changes of state with the reason given by the
+engine, the configuration given to it, the failed commands and each step of `check_connection`.
+It restarts past 512 KiB and keeps the previous file as `client.log.old`.
+
 The history follows `LocalChangeDetected`, `RemoteChangeDetected` and failed `ItemFinished`
-events, at most 300 entries in `history.json`.
+events, at most 300 entries in `history.json`. A change of the computer is recorded when it is found
+and stays marked as waiting until the engine reports that the NAS has the whole folder. The local
+changes of a `nas-to-pc` sync are left out because they are never sent.
 
 ## Verification
 

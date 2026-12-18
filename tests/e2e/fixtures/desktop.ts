@@ -86,6 +86,23 @@ export const test = base.extend<{ nativeClient: void }>({
               link.host = String(args.host);
             }
           },
+          check_connection: () => ({
+            checks: [
+              { step: 'address', outcome: 'passed', error: null, detail: '192.168.1.15' },
+              { step: 'gateway', outcome: 'passed', error: null, detail: 'HTTPS 443' },
+              { step: 'pairing', outcome: 'passed', error: null, detail: 'studio-pc' },
+              { step: 'engine', outcome: 'passed', error: null, detail: '' },
+              {
+                step: 'port',
+                outcome: 'failed',
+                error: 'sync_port_unreachable',
+                detail: '192.168.1.15:22000: no answer',
+              },
+              { step: 'link', outcome: 'skipped', error: null, detail: '' },
+            ],
+            active: true,
+            log: '/home/me/.config/com.nasos.sync/client.log',
+          }),
           disconnect_nas: () => {
             state().link = null;
             state().syncs = [];

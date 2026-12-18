@@ -27,6 +27,9 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const RESTART: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(500);
 
+/// Seconds between two attempts to reach the NAS, which opens its port only with a sync active.
+const RECONNECT_SECONDS: u32 = 10;
+
 pub const EVENTS_WAIT: u64 = 20;
 pub const VERSIONS_DAYS: u32 = 30;
 const LEFT_RUNNING_WAIT: Duration = Duration::from_secs(10);
@@ -394,6 +397,7 @@ impl Engine {
             "crashReportingEnabled": false,
             "autoUpgradeIntervalH": 0,
             "startBrowser": false,
+            "reconnectionIntervalS": RECONNECT_SECONDS,
             "maxSendKbps": send_kbps,
             "maxRecvKbps": receive_kbps,
             "limitBandwidthInLan": true,
@@ -407,12 +411,17 @@ impl Engine {
         .map(drop)
     }
 
-    /// Registers the NAS at its address only. A paused device exchanges no data.
-    pub async fn set_nas(&self, id: &str, address: &str, paused: bool) -> Result<(), String> {
+    /// Registers the NAS at its addresses only. A paused device exchanges no data.
+    pub async fn set_nas(
+        &self,
+        id: &str,
+        addresses: &[String],
+        paused: bool,
+    ) -> Result<(), String> {
         let device = json!({
             "deviceID": id,
             "name": "NAS",
-            "addresses": [address],
+            "addresses": addresses,
             "compression": "metadata",
             "autoAcceptFolders": false,
             "introducer": false,
@@ -495,6 +504,30 @@ impl Engine {
         self.get("/rest/system/connections")
             .await
             .is_ok_and(|connections| connections["connections"][id]["connected"] == true)
+    }
+
+    /// Why the last attempt to reach one of `addresses` failed.
+    pub async fn dial_error(&self, addresses: &[String]) -> Option<String> {
+        let status = self.get("/rest/system/status").await.ok()?;
+        addresses.iter().find_map(|address| {
+            status["lastDialStatus"][address]["error"]
+                .as_str()
+                .map(str::to_owned)
+        })
+    }
+
+    /// Whether the device has every change of the folder.
+    pub async fn delivered(&self, folder: &str, device: &str) -> bool {
+        self.get(&format!(
+            "/rest/db/completion?folder={folder}&device={device}"
+        ))
+        .await
+        .is_ok_and(|completion| {
+            completion["remoteState"] == "valid"
+                && ["needBytes", "needItems", "needDeletes"]
+                    .iter()
+                    .all(|need| completion[need] == 0)
+        })
     }
 
     /// The events after `since`, waiting for one at most `EVENTS_WAIT` seconds.

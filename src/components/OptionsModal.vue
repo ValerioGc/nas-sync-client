@@ -8,6 +8,7 @@ import type { ClientError, LinkView, Preferences } from '@/types';
 import CommonModal from '@/components/common/CommonModal.vue';
 import CommonSwitch from '@/components/common/CommonSwitch.vue';
 import ConfirmModal from '@/components/common/ConfirmModal.vue';
+import ConnectionCheck from '@/components/ConnectionCheck.vue';
 
 interface Props {
   link: LinkView;
@@ -120,6 +121,7 @@ function save() {
           </button>
         </form>
         <p class="hint">{{ t('moveHint') }}</p>
+        <ConnectionCheck />
       </div>
     </section>
 

@@ -37,6 +37,7 @@ export function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     action: 'modified',
     direction: 'upload',
     conflict: false,
+    sent: true,
     ...overrides,
   };
 }

@@ -25,6 +25,9 @@ pub struct Entry {
     /// A copy kept because both sides changed the file.
     #[serde(default)]
     pub conflict: bool,
+    /// Whether the NAS has the change. A change made on the computer is sent later.
+    #[serde(default)]
+    pub sent: bool,
 }
 
 /// Converts file-related engine events into history entries.
@@ -65,6 +68,7 @@ pub fn entry_of(event: &Value) -> Option<Entry> {
         path,
         action: action.to_owned(),
         direction,
+        sent: false,
     })
 }
 
@@ -95,6 +99,23 @@ impl History {
 
     pub fn all(&self) -> Vec<Entry> {
         self.entries.iter().cloned().collect()
+    }
+
+    /// The changes of a folder the NAS has not confirmed yet.
+    pub fn unsent(&self, folder: &str) -> Vec<Entry> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry.folder == folder && entry.direction == Direction::Upload && !entry.sent
+            })
+            .cloned()
+            .collect()
+    }
+
+    pub fn mark_sent(&mut self, sent: &[Entry]) {
+        for entry in self.entries.iter_mut().filter(|entry| sent.contains(entry)) {
+            entry.sent = true;
+        }
     }
 
     /// Forgets the entries of folders no longer synced.

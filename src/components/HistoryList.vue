@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/i18n';
 import { fileName, formatMoment } from '@/services/format';
 import type { HistoryEntry, SyncView } from '@/types';
 
+import clockIcon from '@/assets/icons/history.svg?no-inline';
 import downloadIcon from '@/assets/icons/download.svg?no-inline';
 import uploadIcon from '@/assets/icons/upload.svg?no-inline';
 import warningIcon from '@/assets/icons/warning.svg?no-inline';
@@ -20,9 +21,15 @@ const { t, locale } = useI18n();
 
 const syncName = (id: string) => props.syncs.find((sync) => sync.id === id)?.name ?? id;
 
+const isWaiting = (entry: HistoryEntry) =>
+  entry.direction === 'upload' && entry.action !== 'failed' && !entry.sent;
+
 function iconOf(entry: HistoryEntry) {
   if (entry.action === 'failed' || entry.conflict) {
     return warningIcon;
+  }
+  if (isWaiting(entry)) {
+    return clockIcon;
   }
 
   return entry.direction === 'upload' ? uploadIcon : downloadIcon;
@@ -36,7 +43,10 @@ function iconOf(entry: HistoryEntry) {
       v-for="(entry, index) in entries"
       :key="`${entry.time}-${entry.path}-${index}`"
       class="history_entry"
-      :class="{ entry_problem: entry.action === 'failed' || entry.conflict }"
+      :class="{
+        entry_problem: entry.action === 'failed' || entry.conflict,
+        entry_waiting: isWaiting(entry),
+      }"
       data-testid="history_entry"
     >
       <span
@@ -50,6 +60,7 @@ function iconOf(entry: HistoryEntry) {
         <small>
           {{ syncName(entry.folder) }} · {{ t(`action_${entry.action}`) }}
           <template v-if="entry.conflict">· {{ t('conflict') }}</template>
+          <template v-if="isWaiting(entry)">· {{ t('waitingNas') }}</template>
         </small>
       </span>
       <time class="entry_time" :datetime="entry.time">
@@ -76,6 +87,10 @@ function iconOf(entry: HistoryEntry) {
 
 .entry_icon {
   color: var(--accent);
+}
+
+.entry_waiting .entry_icon {
+  color: var(--warning);
 }
 
 .entry_problem .entry_icon {

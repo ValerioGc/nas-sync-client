@@ -9,6 +9,7 @@ fn entry(path: &str, action: &str, conflict: bool) -> Entry {
         action: action.into(),
         direction: Direction::Download,
         conflict,
+        sent: false,
     }
 }
 

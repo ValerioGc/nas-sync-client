@@ -2,6 +2,7 @@
 //! Network and engine work runs outside the window thread.
 
 use crate::{
+    check::Report,
     client::{computer_name, Client, Snapshot},
     discovery::{self, NasDevice},
     error::ClientError,
@@ -34,10 +35,15 @@ type Answer<T> = Result<T, ClientError>;
 
 async fn exclusive<T>(
     state: &AppState,
+    name: &str,
     work: impl std::future::Future<Output = Answer<T>>,
 ) -> Answer<T> {
     let _guard = state.operation.try_lock().map_err(|_| ClientError::Busy)?;
-    work.await
+    let answer = work.await;
+    if let Err(error) = &answer {
+        state.client.log.write(&format!("{name} failed: {error:?}"));
+    }
+    answer
 }
 
 #[tauri::command]
@@ -81,6 +87,7 @@ pub async fn connect_nas(
 ) -> Answer<()> {
     exclusive(
         &state,
+        "connect_nas",
         state
             .client
             .connect(&host, port, &fingerprint, &username, &password, &name),
@@ -90,12 +97,18 @@ pub async fn connect_nas(
 
 #[tauri::command]
 pub async fn move_nas(state: State<'_, AppState>, host: String, port: u16) -> Answer<()> {
-    exclusive(&state, state.client.move_link(&host, port)).await
+    exclusive(&state, "move_nas", state.client.move_link(&host, port)).await
+}
+
+/// Checks each step of the saved link, from the address to the exchange of files.
+#[tauri::command]
+pub async fn check_connection(state: State<'_, AppState>) -> Answer<Report> {
+    state.client.check().await
 }
 
 #[tauri::command]
 pub async fn disconnect_nas(state: State<'_, AppState>) -> Answer<()> {
-    exclusive(&state, state.client.disconnect()).await
+    exclusive(&state, "disconnect_nas", state.client.disconnect()).await
 }
 
 #[tauri::command]
@@ -119,22 +132,22 @@ pub async fn pick_folder(app: AppHandle) -> Answer<Option<String>> {
 
 #[tauri::command]
 pub async fn create_sync(state: State<'_, AppState>, sync: NewSync) -> Answer<()> {
-    exclusive(&state, state.client.create(sync)).await
+    exclusive(&state, "create_sync", state.client.create(sync)).await
 }
 
 #[tauri::command]
 pub async fn update_sync(state: State<'_, AppState>, id: String, change: SyncChange) -> Answer<()> {
-    exclusive(&state, state.client.change(&id, change)).await
+    exclusive(&state, "update_sync", state.client.change(&id, change)).await
 }
 
 #[tauri::command]
 pub async fn remove_sync(state: State<'_, AppState>, id: String) -> Answer<()> {
-    exclusive(&state, state.client.remove(&id)).await
+    exclusive(&state, "remove_sync", state.client.remove(&id)).await
 }
 
 #[tauri::command]
 pub async fn set_paused(state: State<'_, AppState>, paused: bool) -> Answer<()> {
-    exclusive(&state, state.client.set_paused(paused)).await
+    exclusive(&state, "set_paused", state.client.set_paused(paused)).await
 }
 
 #[tauri::command]
@@ -143,7 +156,12 @@ pub async fn save_preferences(
     state: State<'_, AppState>,
     preferences: Preferences,
 ) -> Answer<()> {
-    exclusive(&state, state.client.save_preferences(preferences)).await?;
+    exclusive(
+        &state,
+        "save_preferences",
+        state.client.save_preferences(preferences),
+    )
+    .await?;
     apply_autostart(&app, preferences.autostart);
     Ok(())
 }

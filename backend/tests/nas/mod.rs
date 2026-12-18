@@ -18,16 +18,6 @@ fn an_endpoint_is_a_name_or_an_address_with_a_port() {
         Endpoint::new("[fd00::5]", 8443).unwrap().url("/health"),
         "https://[fd00::5]:8443/health"
     );
-    assert_eq!(
-        Endpoint::new("192.168.1.15", 443)
-            .unwrap()
-            .sync_address(22000),
-        "tcp://192.168.1.15:22000"
-    );
-    assert_eq!(
-        Endpoint::new("fd00::5", 443).unwrap().sync_address(22000),
-        "tcp://[fd00::5]:22000"
-    );
     for (host, port) in [
         ("", 443),
         ("nas", 0),

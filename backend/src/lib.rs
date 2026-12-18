@@ -1,3 +1,4 @@
+mod check;
 mod client;
 mod commands;
 mod discovery;
@@ -5,6 +6,7 @@ mod engine;
 mod error;
 mod history;
 mod i18n;
+mod log;
 mod nas;
 mod notices;
 mod secret;
@@ -169,6 +171,7 @@ pub fn run() {
             commands::probe_nas,
             commands::connect_nas,
             commands::move_nas,
+            commands::check_connection,
             commands::disconnect_nas,
             commands::nas_folders,
             commands::pick_folder,

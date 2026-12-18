@@ -48,16 +48,6 @@ impl Endpoint {
         };
         format!("https://{host}:{}{path}", self.port)
     }
-
-    /// The address of the sync engine of the NAS, on its port.
-    pub fn sync_address(&self, port: u16) -> String {
-        let host = if self.host.contains(':') {
-            format!("[{}]", self.host)
-        } else {
-            self.host.clone()
-        };
-        format!("tcp://{host}:{port}")
-    }
 }
 
 fn client(config: rustls::ClientConfig) -> Result<Client, ClientError> {

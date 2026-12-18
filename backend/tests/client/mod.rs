@@ -490,3 +490,172 @@ async fn an_unreachable_nas_is_counted_from_its_first_failure() {
     assert!(client.follow_events(0).await.is_err());
     client.engine_started().await;
 }
+
+/// An engine whose link to the NAS is up or down, with the last failed attempt.
+fn engine_with_link(connected: bool) -> Server {
+    http(move |request| match request.path.as_str() {
+        "/rest/system/status" => reply(
+            200,
+            &format!(
+                r#"{{"myID":"{PC_ID}","lastDialStatus":{{"tcp://127.0.0.1:9":{{"error":"dial tcp: i/o timeout"}}}}}}"#
+            ),
+        ),
+        "/rest/config/devices" | "/rest/config/folders" => reply(200, "[]"),
+        "/rest/system/connections" => reply(
+            200,
+            &format!(r#"{{"connections":{{"{NAS_ID}":{{"connected":{connected}}}}}}}"#),
+        ),
+        path if path.starts_with("/rest/db/completion") => reply(
+            200,
+            r#"{"remoteState":"valid","needBytes":0,"needItems":0,"needDeletes":0}"#,
+        ),
+        path if path.starts_with("/rest/events") => reply(
+            200,
+            r#"[{"id":1,"type":"LocalChangeDetected","time":"t","data":{"folder":"f-1","type":"file","action":"added","path":"a.jpg"}}]"#,
+        ),
+        _ => reply(200, r#"{"state":"idle"}"#),
+    })
+}
+
+/// A linked client, with the NAS at `host` and its sync port at `sync_port`.
+fn linked_client(scratch: &Scratch, host: &str, ports: (u16, u16), engine: u16) -> Client {
+    let secrets = Arc::new(Memory::default());
+    secrets.save(CLIENT_KEY).unwrap();
+    let mut settings = linked();
+    settings.chosen = Some([("f-1".to_owned(), "/tmp/nas-sync-photos".to_owned())].into());
+    if let Some(link) = settings.link.as_mut() {
+        link.host = host.into();
+        (link.port, link.sync_port) = ports;
+    }
+    settings::save(&scratch.0, &settings).unwrap();
+    let engine = Engine::answering(scratch.0.join("engine"), engine);
+    Client::new(scratch.0.clone(), secrets, Some(engine))
+}
+
+fn outcomes(report: &Report) -> Vec<(Step, Outcome)> {
+    report
+        .checks
+        .iter()
+        .map(|check| (check.step, check.outcome))
+        .collect()
+}
+
+#[tokio::test]
+async fn the_engine_is_given_the_address_and_not_the_name_of_the_nas() {
+    let (gateway, api) = (nas(CA), engine_with_link(true));
+    let scratch = Scratch::new("client-name");
+    let client = linked_client(&scratch, "localhost", (gateway.port, 9), api.port);
+    client.refresh().await;
+    let seen = api.seen.lock().unwrap().clone();
+    let device = seen
+        .iter()
+        .find(|request| request.path == format!("/rest/config/devices/{NAS_ID}"))
+        .unwrap();
+    assert!(device.body.contains("tcp://"));
+    assert!(!device.body.contains("localhost"));
+
+    client.refresh().await;
+    let given = |calls: Vec<String>| {
+        calls
+            .iter()
+            .filter(|call| call.starts_with("PUT /rest/config/devices"))
+            .count()
+    };
+    assert_eq!(given(api.calls()), 1);
+}
+
+#[tokio::test]
+async fn a_closed_sync_port_is_named_and_its_changes_wait() {
+    let (gateway, api) = (nas(CA), engine_with_link(false));
+    let scratch = Scratch::new("client-port");
+    let client = linked_client(&scratch, "127.0.0.1", (gateway.port, 9), api.port);
+    client.tick().await;
+    let (_, entries) = client.follow_events(0).await.unwrap();
+    client.record(entries);
+    client.tick().await;
+    let snapshot = client.snapshot().await;
+    assert_eq!(snapshot.status, Status::Disconnected);
+    assert_eq!(snapshot.problem, Some(ClientError::SyncPortUnreachable));
+    assert!(!client.history(1)[0].sent);
+
+    let report = client.check().await.unwrap();
+    assert!(report.active);
+    assert_eq!(
+        outcomes(&report),
+        [
+            (Step::Address, Outcome::Passed),
+            (Step::Gateway, Outcome::Passed),
+            (Step::Pairing, Outcome::Passed),
+            (Step::Engine, Outcome::Passed),
+            (Step::Port, Outcome::Failed),
+            (Step::Link, Outcome::Skipped),
+        ]
+    );
+    let log = std::fs::read_to_string(&report.log).unwrap();
+    assert!(log.contains("state: Disconnected, SyncPortUnreachable, dial tcp: i/o timeout"));
+    assert!(log.contains("check Port: Failed"));
+
+    client.set_paused(true).await.unwrap();
+    let paused = client.check().await.unwrap();
+    assert!(!paused.active);
+    assert_eq!(paused.checks[4].outcome, Outcome::Skipped);
+}
+
+#[tokio::test]
+async fn a_link_that_works_passes_every_step_and_confirms_the_changes() {
+    let (gateway, api) = (nas(CA), engine_with_link(true));
+    let open = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let sync_port = open.local_addr().unwrap().port();
+    let scratch = Scratch::new("client-check");
+    let client = linked_client(&scratch, "127.0.0.1", (gateway.port, sync_port), api.port);
+    client.tick().await;
+    let (_, entries) = client.follow_events(0).await.unwrap();
+    client.record(entries);
+    let report = client.check().await.unwrap();
+    assert!(report
+        .checks
+        .iter()
+        .all(|check| check.outcome == Outcome::Passed));
+    assert!(client.history(1)[0].sent);
+}
+
+#[tokio::test]
+async fn a_failed_step_skips_the_ones_that_need_it() {
+    let open = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let sync_port = open.local_addr().unwrap().port();
+    let (gateway, api) = (nas(CA), engine_with_link(false));
+    let scratch = Scratch::new("client-step");
+    let client = linked_client(&scratch, "127.0.0.1", (gateway.port, sync_port), api.port);
+    let report = client.check().await.unwrap();
+    assert_eq!(report.checks[5].error, Some(ClientError::NotConnected));
+
+    let unknown = linked_client(&scratch, "", (gateway.port, sync_port), api.port);
+    let report = unknown.check().await.unwrap();
+    assert_eq!(report.checks[0].error, Some(ClientError::NasUnreachable));
+    assert!(report.checks[1..3]
+        .iter()
+        .all(|check| check.outcome == Outcome::Skipped));
+
+    let closed = linked_client(&scratch, "127.0.0.1", (9, sync_port), api.port);
+    let report = closed.check().await.unwrap();
+    assert_eq!(report.checks[1].outcome, Outcome::Failed);
+    assert_eq!(report.checks[2].outcome, Outcome::Skipped);
+
+    let unlinked = Scratch::new("client-unlinked");
+    let client = Client::new(unlinked.0.clone(), Arc::new(Memory::default()), None);
+    assert_eq!(client.check().await, Err(ClientError::NotPaired));
+}
+
+#[tokio::test]
+async fn a_folder_that_only_receives_keeps_its_own_changes_out_of_the_history() {
+    let api = engine_with_link(true);
+    let scratch = Scratch::new("client-receive");
+    let client = linked_client(&scratch, "127.0.0.1", (9, 9), api.port);
+    client.inner.lock().await.syncs = vec![RemoteSync {
+        mode: "nas-to-pc".into(),
+        ..remote("f-1", "synced")
+    }];
+    let (last, entries) = client.follow_events(0).await.unwrap();
+    assert_eq!(last, 1);
+    assert!(entries.is_empty());
+}

@@ -33,6 +33,7 @@ const errorKeys: Record<ClientError, MessageKey> = {
   invalid_sync: 'errorInvalidSync',
   folder_taken: 'errorFolderTaken',
   not_connected: 'errorNotConnected',
+  sync_port_unreachable: 'errorSyncPortUnreachable',
   busy: 'errorBusy',
 };
 

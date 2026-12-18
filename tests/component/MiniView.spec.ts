@@ -21,7 +21,7 @@ it('shows the state of the sync and the last updated files', async () => {
   const wrapper = await mini(snapshot({ status: 'disconnected', problem: 'not_connected' }));
   expect(invoke).toHaveBeenCalledWith('get_history', { limit: 8 });
   expect(wrapper.get('[data-testid="status_badge"]').text()).toBe('Not connected');
-  expect(wrapper.text()).toContain('Check the network connection');
+  expect(wrapper.text()).toContain('not active yet');
   expect(wrapper.text()).toContain('report.pdf');
   expect(wrapper.text()).toContain('192.168.1.15');
   wrapper.unmount();

@@ -31,6 +31,16 @@ Feature: NAS Sync client
     When I disconnect the NAS in the options
     Then the connection wizard is shown
 
+  Scenario: The options check each step of the connection
+    Given the client is connected to the NAS
+    When I check the connection in the options
+    Then the closed sync port of the NAS is named
+
+  Scenario: Only the rows of the history scroll
+    Given the client has a long history
+    When I scroll the history to its oldest entry
+    Then the page has not moved
+
   Scenario: The tray summary pauses and resumes the sync
     Given the tray summary is open with recent files
     Then the summary shows the state and the recent files

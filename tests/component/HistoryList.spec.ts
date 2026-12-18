@@ -33,6 +33,24 @@ it('lists the updated files with their sync, action and direction', () => {
   expect(rows[1]?.find('.entry_icon').attributes('title')).toBe('To the computer');
 });
 
+it('tells the changes the NAS has from those still waiting', () => {
+  const wrapper = mount(HistoryList, {
+    props: {
+      entries: [
+        entry(),
+        entry({ sent: false }),
+        entry({ sent: false, direction: 'download' }),
+        entry({ sent: false, action: 'failed' }),
+      ],
+      syncs: [sync()],
+    },
+  });
+  const waiting = wrapper
+    .findAll('[data-testid="history_entry"]')
+    .map((row) => row.text().includes('Waiting to be sent'));
+  expect(waiting).toEqual([false, true, false, false]);
+});
+
 it('says when no file was updated', () => {
   const wrapper = mount(HistoryList, { props: { entries: [], syncs: [], compact: true } });
   expect(wrapper.get('[data-testid="history_empty"]').text()).toBe('No updated files');

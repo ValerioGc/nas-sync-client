@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   Appearance,
+  CheckReport,
   Choice,
   ClientError,
   ConnectRequest,
@@ -31,6 +32,7 @@ const CODES = new Set<ClientError>([
   'invalid_sync',
   'folder_taken',
   'not_connected',
+  'sync_port_unreachable',
   'busy',
 ]);
 
@@ -76,6 +78,8 @@ export const connectNas = (link: ConnectRequest) =>
 
 export const moveNas = (host: string, port: number) =>
   command<void>('move_nas', { host: host.trim(), port });
+
+export const checkConnection = () => command<CheckReport>('check_connection');
 
 export const disconnectNas = () => command<void>('disconnect_nas');
 

@@ -1,9 +1,11 @@
 //! NAS connection, sync reconciliation, and engine state shared by windows and the tray.
 
 use crate::{
+    check::{self, Check, Outcome, Report, Step},
     engine::{folder_kind, Engine, Folder, FolderStatus},
     error::ClientError,
-    history::{self, Entry, History},
+    history::{self, Direction, Entry, History},
+    log::Log,
     nas::{self, Choice, Endpoint, Gateway, NewSync, Probe, RemoteSync, SyncChange},
     secret::Secrets,
     settings::{self, Appearance, Link, Preferences, Settings},
@@ -23,6 +25,9 @@ const REFRESH_EVERY: Duration = Duration::from_secs(30);
 
 /// Maximum pairing wait for the engine to become ready.
 const ENGINE_WAIT: Duration = Duration::from_secs(20);
+
+/// Wait for the engine to link to a NAS whose sync port answers.
+const LINK_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
 
 /// Unreachable duration before an offline notification is shown.
 pub const UNREACHABLE_NOTICE: Duration = Duration::from_secs(300);
@@ -93,8 +98,12 @@ struct Inner {
     refreshed: Option<Instant>,
     connected: bool,
     local: HashMap<String, FolderStatus>,
-    /// Last engine configuration, reapplied after changes or engine restart.
-    applied: Option<Vec<Folder>>,
+    /// Addresses of the sync port of the NAS given to the engine.
+    addresses: Vec<String>,
+    /// Why the engine did not reach the sync port the last time it tried.
+    dial_error: Option<String>,
+    /// Last folders and addresses given to the engine, again after changes or engine restart.
+    applied: Option<(Vec<Folder>, Vec<String>)>,
 }
 
 pub struct Client {
@@ -103,6 +112,7 @@ pub struct Client {
     pub engine: Option<Engine>,
     inner: Mutex<Inner>,
     history: std::sync::Mutex<History>,
+    pub log: Log,
     /// Woken when something asks the state to be read again at once.
     pub changed: Notify,
 }
@@ -273,6 +283,7 @@ impl Client {
             .as_ref()
             .and_then(|link| gateway_of(link, secrets.as_ref()).ok());
         Self {
+            log: Log::new(&directory),
             directory,
             secrets,
             engine,
@@ -352,6 +363,12 @@ impl Client {
             inner.connected,
             &syncs,
         );
+        let problem = match problem {
+            Some(ClientError::NotConnected) if inner.dial_error.is_some() => {
+                Some(ClientError::SyncPortUnreachable)
+            }
+            problem => problem,
+        };
         Snapshot {
             status,
             problem,
@@ -526,7 +543,7 @@ impl Client {
             let _ = storage::write(&history_path(&self.directory), &history.all());
         }
         drop(inner);
-        let _ = self.reconcile().await;
+        self.apply().await;
         self.changed.notify_one();
         Ok(())
     }
@@ -678,7 +695,7 @@ impl Client {
     }
 
     async fn after_change(&self) -> Result<(), ClientError> {
-        let _ = self.reconcile().await;
+        self.apply().await;
         self.changed.notify_one();
         Ok(())
     }
@@ -686,7 +703,32 @@ impl Client {
     /// Invalidates cached engine configuration after restart.
     pub async fn engine_started(&self) {
         self.inner.lock().await.applied = None;
-        let _ = self.reconcile().await;
+        self.apply().await;
+    }
+
+    /// Gives the engine its configuration, and notes in the log when it was refused.
+    async fn apply(&self) {
+        if let Err(reason) = self.reconcile().await {
+            self.log
+                .changed("configuration", format!("refused by the engine, {reason}"));
+        }
+    }
+
+    /// The sync addresses of the NAS. The engine is a static program that cannot resolve names
+    /// such as `nas.local`, so the system resolves them here. The last known ones stay valid
+    /// while the name does not answer.
+    async fn sync_addresses(&self, link: &Link) -> Vec<String> {
+        match check::resolve(&link.host, link.sync_port).await {
+            Ok(addresses) => addresses
+                .iter()
+                .map(|address| format!("tcp://{address}"))
+                .collect(),
+            Err(error) => {
+                self.log
+                    .changed("address", format!("{} not resolved, {error}", link.host));
+                self.inner.lock().await.addresses.clone()
+            }
+        }
     }
 
     /// Reconciles engine preferences, devices, and sync folders, removing obsolete entries.
@@ -718,21 +760,22 @@ impl Client {
             };
             (inner.settings.clone(), desired, inner.applied.clone())
         };
-        if applied.as_ref() == Some(&desired) {
+        let addresses = match &settings.link {
+            Some(link) => self.sync_addresses(link).await,
+            None => Vec::new(),
+        };
+        let wanted = (desired, addresses);
+        if applied.as_ref() == Some(&wanted) {
             return Ok(());
         }
+        let (desired, addresses) = &wanted;
         engine
             .configure(settings.max_send_kbps, settings.max_recv_kbps)
             .await?;
         let nas_id = settings.link.as_ref().map(|link| link.nas_id.clone());
         if let Some(link) = &settings.link {
-            let endpoint = Endpoint::new(&link.host, link.port).map_err(|_| "invalid address")?;
             engine
-                .set_nas(
-                    &link.nas_id,
-                    &endpoint.sync_address(link.sync_port),
-                    settings.paused,
-                )
+                .set_nas(&link.nas_id, addresses, settings.paused)
                 .await?;
         }
         for id in engine.folders().await? {
@@ -746,14 +789,20 @@ impl Client {
                 engine.remove_device(&device).await?;
             }
         }
-        for folder in &desired {
+        for folder in desired {
             engine.put_folder(folder).await?;
         }
         let folders: Vec<String> = desired.iter().map(|folder| folder.id.clone()).collect();
         if let Ok(mut history) = self.history.lock() {
             history.retain_folders(&folders);
         }
-        self.inner.lock().await.applied = Some(desired);
+        self.log.changed(
+            "configuration",
+            format!("{} folders, NAS at {}", desired.len(), addresses.join(" ")),
+        );
+        let mut inner = self.inner.lock().await;
+        inner.addresses = addresses.clone();
+        inner.applied = Some(wanted);
         Ok(())
     }
 
@@ -770,6 +819,120 @@ impl Client {
             self.refresh().await;
         }
         self.read_engine().await;
+        self.log_state().await;
+    }
+
+    async fn log_state(&self) {
+        let snapshot = self.snapshot().await;
+        let dial_error = self.inner.lock().await.dial_error.clone();
+        let mut state = format!("{:?}", snapshot.status);
+        if let Some(problem) = snapshot.problem {
+            state.push_str(&format!(", {problem:?}"));
+        }
+        if let Some(reason) = dial_error {
+            state.push_str(&format!(", {reason}"));
+        }
+        self.log.changed("state", state);
+    }
+
+    /// Checks the saved link one step at a time. A step that needs a failed one is skipped, like
+    /// the sync port and the link of the engine while no sync is active.
+    pub async fn check(&self) -> Result<Report, ClientError> {
+        let link = self
+            .inner
+            .lock()
+            .await
+            .settings
+            .link
+            .clone()
+            .ok_or(ClientError::NotPaired)?;
+        let resolved = check::resolve(&link.host, link.sync_port).await;
+        let mut checks = vec![match &resolved {
+            Ok(addresses) => {
+                let ips: Vec<String> = addresses.iter().map(|one| one.ip().to_string()).collect();
+                Check::passed(Step::Address, format!("{}: {}", link.host, ips.join(", ")))
+            }
+            Err(error) => Check::failed(
+                Step::Address,
+                ClientError::NasUnreachable,
+                format!("{}: {error}", link.host),
+            ),
+        }];
+        checks.extend(match &resolved {
+            Ok(_) => self.check_gateway(&link).await,
+            Err(_) => [Check::skipped(Step::Gateway), Check::skipped(Step::Pairing)],
+        });
+        let engine = self.engine().map(drop);
+        checks.push(Check::of(Step::Engine, engine, ""));
+        let active = {
+            let inner = self.inner.lock().await;
+            !inner.settings.paused && inner.syncs.iter().any(|sync| !sync.revoked && !sync.paused)
+        };
+        checks.extend(match &resolved {
+            Ok(addresses) if active => self.check_exchange(&link, addresses).await,
+            _ => [Check::skipped(Step::Port), Check::skipped(Step::Link)],
+        });
+        for one in &checks {
+            self.log.write(&format!(
+                "check {:?}: {:?} {}",
+                one.step, one.outcome, one.detail
+            ));
+        }
+        self.read_engine().await;
+        self.changed.notify_one();
+        Ok(Report {
+            checks,
+            active,
+            log: self.log.path().display().to_string(),
+        })
+    }
+
+    async fn check_gateway(&self, link: &Link) -> [Check; 2] {
+        let detail = format!("HTTPS {}", link.port);
+        let probe = async {
+            let probe = nas::probe(&Endpoint::new(&link.host, link.port)?).await?;
+            if tls::authority_fingerprint(&link.authority).as_deref() == Some(&probe.fingerprint) {
+                Ok(())
+            } else {
+                Err(ClientError::TrustChanged)
+            }
+        };
+        let gateway = Check::of(Step::Gateway, probe.await, detail);
+        if gateway.outcome == Outcome::Failed {
+            return [gateway, Check::skipped(Step::Pairing)];
+        }
+        let paired = Self::gateway(&*self.inner.lock().await).map(drop);
+        let pairing = if paired.is_ok() {
+            self.refresh().await;
+            self.inner.lock().await.problem.map_or(Ok(()), Err)
+        } else {
+            paired
+        };
+        [gateway, Check::of(Step::Pairing, pairing, &link.name)]
+    }
+
+    async fn check_exchange(&self, link: &Link, addresses: &[std::net::SocketAddr]) -> [Check; 2] {
+        let port = match check::reach(addresses).await {
+            Ok(address) => Check::passed(Step::Port, format!("TCP {address}")),
+            Err(reason) => {
+                let failed = Check::failed(Step::Port, ClientError::SyncPortUnreachable, reason);
+                return [failed, Check::skipped(Step::Link)];
+            }
+        };
+        let Ok(engine) = self.engine() else {
+            return [port, Check::skipped(Step::Link)];
+        };
+        let deadline = Instant::now() + LINK_WAIT;
+        while !engine.connected(&link.nas_id).await {
+            if Instant::now() >= deadline {
+                let known = self.inner.lock().await.addresses.clone();
+                let reason = engine.dial_error(&known).await.unwrap_or_default();
+                let failed = Check::failed(Step::Link, ClientError::NotConnected, reason);
+                return [port, failed];
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        [port, Check::passed(Step::Link, "")]
     }
 
     /// Reads the syncs from the NAS now.
@@ -816,17 +979,18 @@ impl Client {
             }
         }
         drop(inner);
-        let _ = self.reconcile().await;
+        self.apply().await;
     }
 
     async fn read_engine(&self) {
         let Some(engine) = self.engine.as_ref().filter(|engine| engine.is_running()) else {
             return;
         };
-        let (nas_id, ids) = {
+        let (nas_id, addresses, ids) = {
             let inner = self.inner.lock().await;
             (
                 inner.settings.link.as_ref().map(|link| link.nas_id.clone()),
+                inner.addresses.clone(),
                 inner
                     .syncs
                     .iter()
@@ -839,15 +1003,41 @@ impl Client {
             Some(id) => engine.connected(id).await,
             None => false,
         };
+        let dial_error = if connected {
+            None
+        } else {
+            engine.dial_error(&addresses).await
+        };
         let mut local = HashMap::new();
         for id in ids {
+            if let (Some(nas_id), true) = (&nas_id, connected) {
+                self.confirm_sent(engine, &id, nas_id).await;
+            }
             if let Ok(status) = engine.folder_status(&id).await {
                 local.insert(id, status);
             }
         }
         let mut inner = self.inner.lock().await;
         inner.connected = connected;
+        inner.dial_error = dial_error;
         inner.local = local;
+    }
+
+    /// Marks the changes of a folder as sent once the NAS has them all. Only those recorded before
+    /// the question are marked, since the engine knows a change before it reports it.
+    async fn confirm_sent(&self, engine: &Engine, folder: &str, nas_id: &str) {
+        let waiting = self
+            .history
+            .lock()
+            .map(|history| history.unsent(folder))
+            .unwrap_or_default();
+        if waiting.is_empty() || !engine.delivered(folder, nas_id).await {
+            return;
+        }
+        if let Ok(mut history) = self.history.lock() {
+            history.mark_sent(&waiting);
+            let _ = storage::write(&history_path(&self.directory), &history.all());
+        }
     }
 
     /// The entries of the history in the events of the engine after `since`.
@@ -863,7 +1053,23 @@ impl Client {
             .filter_map(|event| event["id"].as_u64())
             .max()
             .unwrap_or(since);
-        let entries = events.iter().filter_map(history::entry_of).collect();
+        // A folder that only receives never sends its changes to the NAS.
+        let receiving: Vec<String> = self
+            .inner
+            .lock()
+            .await
+            .syncs
+            .iter()
+            .filter(|sync| sync.mode == "nas-to-pc")
+            .map(|sync| sync.id.clone())
+            .collect();
+        let entries = events
+            .iter()
+            .filter_map(history::entry_of)
+            .filter(|entry| {
+                entry.direction == Direction::Download || !receiving.contains(&entry.folder)
+            })
+            .collect();
         Ok((last, entries))
     }
 }

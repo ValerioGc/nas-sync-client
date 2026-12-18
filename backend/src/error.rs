@@ -20,5 +20,6 @@ pub enum ClientError {
     InvalidSync,
     FolderTaken,
     NotConnected,
+    SyncPortUnreachable,
     Busy,
 }

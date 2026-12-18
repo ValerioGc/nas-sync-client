@@ -8,6 +8,7 @@ fn main() {
             "probe_nas",
             "connect_nas",
             "move_nas",
+            "check_connection",
             "disconnect_nas",
             "nas_folders",
             "pick_folder",

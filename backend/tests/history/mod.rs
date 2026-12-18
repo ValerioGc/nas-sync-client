@@ -63,6 +63,7 @@ fn entry(index: usize, folder: &str) -> Entry {
         action: "added".into(),
         direction: Direction::Upload,
         conflict: false,
+        sent: false,
     }
 }
 
@@ -81,4 +82,26 @@ fn the_history_keeps_the_newest_entries_within_its_limit() {
     assert_eq!(history.all().len(), 1);
     history.clear();
     assert!(history.all().is_empty());
+}
+
+#[test]
+fn a_change_of_the_computer_waits_until_the_nas_has_it() {
+    let mut history = History::default();
+    history.push(entry(1, "f-1"));
+    history.push(entry(2, "f-2"));
+    history.push(Entry {
+        direction: Direction::Download,
+        ..entry(3, "f-1")
+    });
+    let waiting = history.unsent("f-1");
+    assert_eq!(waiting, [entry(1, "f-1")]);
+    history.push(entry(4, "f-1"));
+    history.mark_sent(&waiting);
+    assert_eq!(history.unsent("f-1"), [entry(4, "f-1")]);
+    assert_eq!(history.unsent("f-2").len(), 1);
+
+    let old = json!({
+        "time": "t", "folder": "f-1", "path": "a.txt", "action": "added", "direction": "upload",
+    });
+    assert!(!serde_json::from_value::<Entry>(old).unwrap().sent);
 }

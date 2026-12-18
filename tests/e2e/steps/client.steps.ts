@@ -144,6 +144,7 @@ Given('the tray summary is open with recent files', async ({ page }) => {
         action: 'modified',
         direction: 'upload',
         conflict: false,
+        sent: true,
       },
     ];
   });
@@ -162,4 +163,45 @@ When('I pause the sync from the summary menu', async ({ page }) => {
 
 Then('the summary shows the sync paused', async ({ page }) => {
   await expect(page.getByTestId('status_badge')).toHaveText('Sync paused');
+});
+
+When('I check the connection in the options', async ({ page }) => {
+  await page.getByTestId('open_options').click();
+  await page.getByTestId('check_connection').click();
+});
+
+Then('the closed sync port of the NAS is named', async ({ page }) => {
+  await expect(page.getByTestId('check_result')).toContainText('The connection failed');
+  await expect(page.getByTestId('check_port')).toContainText('its sync port cannot be reached');
+  await expect(page.getByTestId('check_link')).toContainText('Not checked');
+});
+
+Given('the client has a long history', async ({ page }) => {
+  await connected(page);
+  await page.addInitScript(() => {
+    window.__clientFixture.history = Array.from({ length: 60 }, (_, index) => ({
+      time: '2026-10-16T10:00:00Z',
+      folder: 'f-1',
+      path: `photo-${index}.jpg`,
+      action: 'added',
+      direction: 'upload',
+      conflict: false,
+      sent: index > 2,
+    }));
+  });
+  await page.goto('/');
+  await page.getByTestId('tab_history').click();
+});
+
+When('I scroll the history to its oldest entry', async ({ page }) => {
+  await expect(page.getByText('photo-59.jpg')).not.toBeInViewport();
+  await page.getByText('photo-59.jpg').scrollIntoViewIfNeeded();
+  await expect(page.getByText('photo-59.jpg')).toBeInViewport();
+});
+
+Then('the page has not moved', async ({ page }) => {
+  await expect(page.getByTestId('status_panel')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('tab_history')).toBeInViewport({ ratio: 1 });
+  const view = page.getByTestId('main_view');
+  expect(await view.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThan(1);
 });

@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { nas } from '@tests/fixtures';
 import {
+  checkConnection,
   connectNas,
   createSync,
   defaultName,
@@ -41,6 +42,7 @@ it('sends every command with its typed arguments', async () => {
     [() => discoverNas(), 'discover_nas', { target: null }],
     [() => probeNas(' nas.local ', 443), 'probe_nas', { host: 'nas.local', port: 443 }],
     [() => moveNas('nas', 8443), 'move_nas', { host: 'nas', port: 8443 }],
+    [checkConnection, 'check_connection', undefined],
     [disconnectNas, 'disconnect_nas', undefined],
     [() => nasFolders('v-1'), 'nas_folders', { path: 'v-1' }],
     [pickFolder, 'pick_folder', undefined],

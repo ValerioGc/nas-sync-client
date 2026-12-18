@@ -30,4 +30,6 @@ both sides. The client shows that the computer is no longer allowed and offers a
 ## Network
 
 The NAS opens its sync ports to the local network while at least one sync is active. The client
-dials the NAS on TCP 22000 and listens on the loopback only.
+dials the NAS on TCP 22000 and listens on the loopback only. The pairing and the list of the syncs use
+the HTTPS port, so they work even when TCP 22000 is closed. **Check connection** in the options tells
+the two apart.

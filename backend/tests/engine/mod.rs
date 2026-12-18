@@ -72,7 +72,7 @@ async fn the_engine_is_configured_through_its_api_with_its_key() {
     assert_eq!(engine.device_id().await.unwrap(), PC_ID);
     engine.configure(100, 0).await.unwrap();
     engine
-        .set_nas(NAS_ID, "tcp://192.168.1.15:22000", true)
+        .set_nas(NAS_ID, &["tcp://192.168.1.15:22000".to_owned()], true)
         .await
         .unwrap();
     let folder = Folder {
@@ -105,6 +105,7 @@ async fn the_engine_is_configured_through_its_api_with_its_key() {
         .unwrap();
     assert!(options.body.contains(r#""relaysEnabled":false"#));
     assert!(options.body.contains(r#""maxSendKbps":100"#));
+    assert!(options.body.contains(r#""reconnectionIntervalS":10"#));
     let nas = seen
         .iter()
         .find(|request| {
@@ -113,6 +114,44 @@ async fn the_engine_is_configured_through_its_api_with_its_key() {
         .unwrap();
     assert!(nas.body.contains(r#""paused":true"#));
     assert!(nas.body.contains("tcp://192.168.1.15:22000"));
+}
+
+#[tokio::test]
+async fn the_engine_says_why_it_does_not_reach_the_nas_and_what_the_nas_has() {
+    let server = http(|request| match request.path.as_str() {
+        "/rest/system/status" => reply(
+            200,
+            r#"{"lastDialStatus":{
+                "tcp://192.168.1.15:22000":{"error":"dial tcp: i/o timeout"},
+                "tcp://192.168.1.16:22000":{"error":null}}}"#,
+        ),
+        path if path.starts_with("/rest/db/completion?folder=f-1") => reply(
+            200,
+            r#"{"remoteState":"valid","needBytes":0,"needItems":0,"needDeletes":0}"#,
+        ),
+        path if path.starts_with("/rest/db/completion?folder=f-2") => reply(
+            200,
+            r#"{"remoteState":"valid","needBytes":0,"needItems":0,"needDeletes":3}"#,
+        ),
+        path if path.starts_with("/rest/db/completion?folder=f-3") => reply(
+            200,
+            r#"{"remoteState":"unknown","needBytes":0,"needItems":0,"needDeletes":0}"#,
+        ),
+        _ => reply(404, ""),
+    });
+    let scratch = Scratch::new("engine-dial");
+    let engine = Engine::answering(scratch.0.join("home"), server.port);
+    let at = |ip: &str| vec![format!("tcp://{ip}:22000")];
+    assert_eq!(
+        engine.dial_error(&at("192.168.1.15")).await.as_deref(),
+        Some("dial tcp: i/o timeout")
+    );
+    assert_eq!(engine.dial_error(&at("192.168.1.16")).await, None);
+    assert_eq!(engine.dial_error(&at("192.168.1.17")).await, None);
+    assert!(engine.delivered("f-1", NAS_ID).await);
+    for waiting in ["f-2", "f-3", "f-4"] {
+        assert!(!engine.delivered(waiting, NAS_ID).await, "{waiting}");
+    }
 }
 
 #[tokio::test]
@@ -172,7 +211,7 @@ async fn real_engine_starts_local_only_and_takes_the_nas_and_a_folder() {
     let own = engine.device_id().await.unwrap();
     engine.configure(0, 0).await.unwrap();
     engine
-        .set_nas(NAS, "tcp://127.0.0.1:22999", false)
+        .set_nas(NAS, &["tcp://127.0.0.1:22999".to_owned()], false)
         .await
         .unwrap();
     let folder = Folder {

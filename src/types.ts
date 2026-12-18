@@ -20,6 +20,7 @@ export type ClientError =
   | 'invalid_sync'
   | 'folder_taken'
   | 'not_connected'
+  | 'sync_port_unreachable'
   | 'busy';
 
 export type Status = 'unconfigured' | 'paused' | 'disconnected' | 'syncing' | 'synced' | 'error';
@@ -83,6 +84,22 @@ export interface HistoryEntry {
   action: 'added' | 'modified' | 'deleted' | 'failed';
   direction: 'upload' | 'download';
   conflict: boolean;
+  sent: boolean;
+}
+
+export type CheckStep = 'address' | 'gateway' | 'pairing' | 'engine' | 'port' | 'link';
+
+export interface ConnectionCheck {
+  step: CheckStep;
+  outcome: 'passed' | 'failed' | 'skipped';
+  error: ClientError | null;
+  detail: string;
+}
+
+export interface CheckReport {
+  checks: ConnectionCheck[];
+  active: boolean;
+  log: string;
 }
 
 export interface NasDevice {
