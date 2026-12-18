@@ -278,18 +278,26 @@ impl Client {
             .flatten()
             .map(History::from_entries)
             .unwrap_or_default();
-        let gateway = settings
-            .link
-            .as_ref()
-            .and_then(|link| gateway_of(link, secrets.as_ref()).ok());
+        let log = Log::new(&directory);
+        let (gateway, problem) = match &settings.link {
+            Some(link) => match gateway_of(link, secrets.as_ref()) {
+                Ok(gateway) => (Some(gateway), None),
+                Err(error) => {
+                    log.write(&format!("saved link not opened: {error:?}"));
+                    (None, Some(error))
+                }
+            },
+            None => (None, None),
+        };
         Self {
-            log: Log::new(&directory),
+            log,
             directory,
             secrets,
             engine,
             inner: Mutex::new(Inner {
                 settings,
                 gateway,
+                problem,
                 ..Inner::default()
             }),
             history: std::sync::Mutex::new(history),
@@ -530,7 +538,10 @@ impl Client {
         settings.paused = false;
         settings.chosen = Some(BTreeMap::new());
         self.save(&settings)?;
-        self.secrets(|secrets| secrets.forget()).await?;
+        // A key left behind is replaced by the next connection, so it does not keep the NAS linked.
+        if let Err(error) = self.secrets(|secrets| secrets.forget()).await {
+            self.log.write(&format!("key not removed: {error:?}"));
+        }
         inner.settings = settings;
         inner.syncs.clear();
         inner.volumes.clear();

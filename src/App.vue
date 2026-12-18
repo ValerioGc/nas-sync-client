@@ -59,11 +59,13 @@ const closeRule = () => (editing.value = undefined);
 const create = (sync: NewSync) => act(() => createSync(sync), closeRule);
 const change = (id: string, sync: SyncChange) => act(() => updateSync(id, sync), closeRule);
 const pause = (sync: SyncView, paused: boolean) => run(() => updateSync(sync.id, { paused }));
-const remove = () =>
-  act(
-    () => removeSync(removing.value?.id ?? ''),
-    () => (removing.value = null),
-  );
+
+function remove() {
+  const id = removing.value?.id ?? '';
+  removing.value = null;
+  return run(() => removeSync(id));
+}
+
 const toggleAll = () => run(() => setPaused(!snapshot.value?.paused));
 const move = (host: string, port: number) =>
   act(

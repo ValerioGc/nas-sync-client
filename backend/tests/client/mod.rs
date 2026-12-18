@@ -433,6 +433,10 @@ async fn a_computer_pairs_syncs_and_unpairs() {
     );
     assert_eq!(restarted.history(10).len(), 1);
     assert_eq!(restarted.snapshot().await.link.unwrap().name, "Studio PC");
+    assert_eq!(
+        restarted.inner.lock().await.problem,
+        Some(ClientError::NotPaired)
+    );
 
     client.disconnect().await.unwrap();
     assert!(client.snapshot().await.link.is_none());
@@ -658,4 +662,50 @@ async fn a_folder_that_only_receives_keeps_its_own_changes_out_of_the_history() 
     let (last, entries) = client.follow_events(0).await.unwrap();
     assert_eq!(last, 1);
     assert!(entries.is_empty());
+}
+
+/// A keyring that answers nothing, like one the desktop could not open.
+struct Broken;
+
+impl Secrets for Broken {
+    fn save(&self, _: &str) -> Result<(), ClientError> {
+        Err(ClientError::SecretUnavailable)
+    }
+
+    fn load(&self) -> Result<Option<String>, ClientError> {
+        Err(ClientError::SecretUnavailable)
+    }
+
+    fn forget(&self) -> Result<(), ClientError> {
+        Err(ClientError::SecretUnavailable)
+    }
+}
+
+#[tokio::test]
+async fn a_broken_keyring_is_named_and_does_not_keep_the_nas_linked() {
+    let scratch = Scratch::new("client");
+    let settings = Settings {
+        link: Some(Link {
+            name: "Studio PC".into(),
+            host: "127.0.0.1".into(),
+            port: 443,
+            authority: CA.into(),
+            certificate: String::new(),
+            nas_id: NAS_ID.into(),
+            sync_port: 22000,
+        }),
+        ..Settings::default()
+    };
+    settings::save(&scratch.0, &settings).unwrap();
+    let client = Client::new(scratch.0.clone(), Arc::new(Broken), None);
+    assert_eq!(
+        client.inner.lock().await.problem,
+        Some(ClientError::SecretUnavailable)
+    );
+
+    client.disconnect().await.unwrap();
+    assert_eq!(client.snapshot().await.status, Status::Unconfigured);
+    assert!(settings::load(&scratch.0).unwrap().link.is_none());
+    let log = std::fs::read_to_string(scratch.0.join("client.log")).unwrap();
+    assert!(log.contains("saved link not opened") && log.contains("key not removed"));
 }

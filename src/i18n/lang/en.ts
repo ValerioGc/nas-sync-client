@@ -157,7 +157,7 @@ export default {
   errorAppMissing: 'Sync application not installed on the NAS',
   errorEngineUnavailable: 'Sync engine unavailable',
   errorStorageUnavailable: 'Client settings unavailable',
-  errorSecretUnavailable: 'Protected storage of the system unavailable',
+  errorSecretUnavailable: 'System keyring unavailable. Check its state and try again',
   errorInvalidSync: 'Invalid data',
   errorFolderTaken: 'Folder already synced',
   errorNotConnected: 'The link to the sync service of the NAS is not active yet',

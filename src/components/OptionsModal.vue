@@ -43,6 +43,11 @@ function save() {
   });
 }
 
+function disconnect() {
+  confirming.value = false;
+  emit('disconnect');
+}
+
 </script>
 
 <template>
@@ -155,7 +160,7 @@ function save() {
       :action="t('disconnect')"
       :busy="busy"
       @close="confirming = false"
-      @confirm="emit('disconnect')"
+      @confirm="disconnect"
     />
   </CommonModal>
 </template>

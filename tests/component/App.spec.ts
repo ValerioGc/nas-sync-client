@@ -198,3 +198,14 @@ it('shows the loading state while the first state is read', async () => {
   expect(byTestId('main_view')?.textContent).toMatch(/Caricamento|Loading/);
   wrapper.unmount();
 });
+
+it('closes the confirmation and shows why a sync was not removed', async () => {
+  const wrapper = await app(snapshot(), { remove_sync: () => Promise.reject('nas_unreachable') });
+  document.body.querySelector<HTMLButtonElement>('button[aria-label="Remove Photos"]')?.click();
+  await flushPromises();
+  byTestId('confirm_action')?.click();
+  await flushPromises();
+  expect(document.body.querySelector('dialog')).toBeNull();
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('NAS unreachable');
+  wrapper.unmount();
+});

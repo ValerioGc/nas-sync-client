@@ -162,7 +162,8 @@ export default {
   errorAppMissing: 'Applicazione di sincronizzazione non installata sul NAS',
   errorEngineUnavailable: 'Motore di sincronizzazione non disponibile',
   errorStorageUnavailable: 'Impostazioni del client non disponibili',
-  errorSecretUnavailable: 'Archivio protetto del sistema non disponibile',
+  errorSecretUnavailable:
+    'Portachiavi di sistema non disponibile. Verificarne lo stato e riprovare',
   errorInvalidSync: 'Dati non validi',
   errorFolderTaken: 'Cartella già sincronizzata',
   errorNotConnected: 'Collegamento al servizio di sincronizzazione del NAS non ancora attivo',

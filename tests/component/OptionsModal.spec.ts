@@ -49,12 +49,17 @@ it('disconnects only once confirmed, and shows a refusal', async () => {
   await flushPromises();
   expect(document.body.textContent).toContain('The syncs of this computer end');
   find('confirm_action')?.click();
+  await flushPromises();
   expect(wrapper.emitted('disconnect')).toHaveLength(1);
+  expect(document.body.textContent).not.toContain('The syncs of this computer end');
+  find('options_disconnect')?.click();
+  await flushPromises();
   const cancel = [...document.body.querySelectorAll('button')].find(
     (button) => button.textContent?.trim() === 'Cancel',
   );
   cancel?.click();
   await flushPromises();
   expect(document.body.textContent).not.toContain('The syncs of this computer end');
+  expect(wrapper.emitted('disconnect')).toHaveLength(1);
   wrapper.unmount();
 });

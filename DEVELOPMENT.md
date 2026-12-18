@@ -74,7 +74,13 @@ The first link accepts the certificate of the gateway only to download `/auth/ca
 that the certificate of the gateway comes from that authority and shows its SHA-256. Every later
 link trusts that authority only, whatever name the NAS is reached at. The certificate and the
 authority are in `client.json`; the private key is in the protected storage of the system and
-never on disk. The account password is used for sign-in and confirmation only, then dropped.
+never in the files of the client. The account password is used for sign-in and confirmation only,
+then dropped.
+
+`secret.rs` stores the key on a single line. A GNOME keyring without a password, usual with the
+automatic login, is a text file with one value per line. A value on several lines makes that file
+unreadable at the next start of the keyring, with the secrets of every other application. When the
+keyring does not answer, the client says so and can still be disconnected from the NAS.
 
 ## Engine
 
