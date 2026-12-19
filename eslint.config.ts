@@ -28,11 +28,22 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   ...vue.configs['flat/recommended'],
   {
-    files: ['scripts/**/*.{mjs,cjs}', 'tests/{build,pipeline}/**/*.mjs'],
+    files: ['scripts/**/*.{mjs,cjs}', 'tests/{build,gnome,pipeline}/**/*.mjs'],
     languageOptions: {
       globals: globals.node,
     },
     rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
+  {
+    files: ['backend/gnome/**/*.js', 'tests/gnome/driver/**/*.js'],
+    languageOptions: {
+      globals: {
+        console: 'readonly',
+        global: 'readonly',
+        TextDecoder: 'readonly',
+        TextEncoder: 'readonly',
+      },
+    },
   },
   {
     files: ['**/*.{ts,vue}'],

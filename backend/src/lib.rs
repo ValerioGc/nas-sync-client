@@ -4,11 +4,17 @@ mod commands;
 mod discovery;
 mod engine;
 mod error;
+#[cfg(target_os = "linux")]
+mod gnome;
 mod history;
 mod i18n;
+mod known;
 mod log;
 mod nas;
 mod notices;
+mod opener;
+#[cfg(target_os = "linux")]
+mod panel;
 mod secret;
 mod settings;
 mod storage;
@@ -51,6 +57,8 @@ async fn watch(app: AppHandle, client: Arc<Client>) {
         if let Some(tray) = app.try_state::<tray::Tray<tauri::Wry>>() {
             tray.update(&snapshot, &settings.appearance.locale);
         }
+        #[cfg(target_os = "linux")]
+        commands::publish(&app, &client).await;
         let _ = app.emit(STATE_EVENT, ());
         let unreachable = client
             .unreachable_for()
@@ -80,6 +88,10 @@ async fn follow(app: AppHandle, client: Arc<Client>) {
             Ok((last, entries)) => {
                 since = last;
                 let entries = client.record(entries);
+                #[cfg(target_os = "linux")]
+                if !entries.is_empty() {
+                    commands::publish(&app, &client).await;
+                }
                 let settings = client.settings().await;
                 if settings.notifications {
                     if let Some(notice) = notices::of_entries(&entries, &settings.appearance.locale)
@@ -108,6 +120,36 @@ async fn configure(client: Arc<Client>) {
     }
 }
 
+/// Answers the GNOME extension when the preferences ask for it, and follows its commands.
+#[cfg(target_os = "linux")]
+fn start_panel(app: &App, client: &Arc<Client>) {
+    let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
+    let runtime = app.path().runtime_dir().ok();
+    app.manage(panel::Panel::new(runtime, sender));
+    let (handle, client) = (app.handle().clone(), client.clone());
+    tauri::async_runtime::spawn(async move {
+        if client.settings().await.panel {
+            let started = handle.state::<panel::Panel>().start();
+            let data = handle.path().data_dir().ok();
+            let installed = tauri::async_runtime::spawn_blocking(move || {
+                data.is_some_and(|data| gnome::Extension::new(&data).install().is_ok())
+            })
+            .await;
+            if started.is_err() || !matches!(installed, Ok(true)) {
+                client.log.write("GNOME extension not prepared");
+            }
+        }
+        while let Some(command) = commands.recv().await {
+            match command {
+                panel::Command::Open => tray::show_main(&handle),
+                panel::Command::Pause => drop(client.set_paused(true).await),
+                panel::Command::Resume => drop(client.set_paused(false).await),
+                panel::Command::Quit => handle.exit(0),
+            }
+        }
+    });
+}
+
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let config = app.path().app_config_dir()?;
     let data = app.path().app_data_dir()?;
@@ -130,6 +172,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     })?;
     app.manage(tray);
 
+    #[cfg(target_os = "linux")]
+    start_panel(app, &client);
+
     let handle = app.handle().clone();
     tauri::async_runtime::spawn({
         let client = client.clone();
@@ -142,9 +187,11 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     }
     tauri::async_runtime::spawn(configure(client.clone()));
     tauri::async_runtime::spawn(watch(app.handle().clone(), client.clone()));
-    tauri::async_runtime::spawn(follow(app.handle().clone(), client));
+    tauri::async_runtime::spawn(follow(app.handle().clone(), client.clone()));
 
-    if !std::env::args().any(|argument| argument == tray::MINIMIZED) {
+    let minimized = std::env::args().any(|argument| argument == tray::MINIMIZED)
+        && tauri::async_runtime::block_on(client.settings()).start_minimized;
+    if !minimized {
         tray::show_main(app.handle());
     }
     Ok(())
@@ -178,8 +225,11 @@ pub fn run() {
             commands::create_sync,
             commands::update_sync,
             commands::remove_sync,
+            commands::open_sync_folder,
             commands::set_paused,
             commands::save_preferences,
+            commands::panel_state,
+            commands::update_state,
             commands::set_appearance,
             commands::open_main,
             commands::hide_mini,
@@ -193,6 +243,10 @@ pub fn run() {
         .expect("error while building NAS Sync")
         .run(|app, event| {
             if let RunEvent::Exit = event {
+                #[cfg(target_os = "linux")]
+                if let Some(panel) = app.try_state::<panel::Panel>() {
+                    panel.stop();
+                }
                 if let Some(engine) = app
                     .try_state::<AppState>()
                     .and_then(|state| state.client.engine.clone())

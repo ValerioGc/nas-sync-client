@@ -29,15 +29,20 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, ClientError> 
         .map_err(|_| ClientError::StorageUnavailable)
 }
 
-/// Writes a JSON file to a temporary file beside it, then puts it in place.
+/// Writes a JSON file.
 pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), ClientError> {
+    let bytes = serde_json::to_vec(value).map_err(|_| ClientError::StorageUnavailable)?;
+    write_bytes(path, &bytes)
+}
+
+/// Writes a file to a temporary file beside it, then puts it in place.
+pub fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), ClientError> {
     let parent = path.parent().ok_or(ClientError::StorageUnavailable)?;
     fs::create_dir_all(parent).map_err(|_| ClientError::StorageUnavailable)?;
-    let bytes = serde_json::to_vec(value).map_err(|_| ClientError::StorageUnavailable)?;
     let mut temporary =
         tempfile::NamedTempFile::new_in(parent).map_err(|_| ClientError::StorageUnavailable)?;
     temporary
-        .write_all(&bytes)
+        .write_all(bytes)
         .and_then(|()| temporary.as_file().sync_all())
         .map_err(|_| ClientError::StorageUnavailable)?;
     temporary

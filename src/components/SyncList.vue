@@ -18,6 +18,7 @@ interface Props {
 defineProps<Props>();
 
 const emit = defineEmits<{
+  open: [sync: SyncView];
   pause: [sync: SyncView, paused: boolean];
   edit: [sync: SyncView];
   remove: [sync: SyncView];
@@ -57,7 +58,21 @@ const { t, locale } = useI18n();
               </span>
             </div>
           </td>
-          <td class="path" :title="sync.pcPath">{{ sync.pcPath }}</td>
+          <td class="path">
+            <button
+              v-if="sync.state !== 'unchosen'"
+              type="button"
+              class="path_link"
+              :disabled="busy"
+              :aria-label="`${t('openFolder')} ${sync.pcPath}`"
+              :title="`${t('openFolder')} ${sync.pcPath}`"
+              data-testid="open_folder"
+              @click="emit('open', sync)"
+            >
+              {{ sync.pcPath }}
+            </button>
+            <span v-else :title="sync.pcPath">{{ sync.pcPath }}</span>
+          </td>
           <td class="path" :title="sync.nasLabel">{{ sync.nasLabel }}</td>
           <td>
             <span class="state_badge" :class="`state_${sync.state}`">
@@ -179,6 +194,24 @@ table {
   color: var(--muted);
 }
 
+.path_link {
+  @extend %text_ellipsis;
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border-radius: $radius_small;
+  color: var(--accent);
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline-offset: -$focus_width;
+  }
+}
+
 .moment {
   @extend %muted_label;
   white-space: nowrap;
@@ -193,7 +226,8 @@ table {
   background: var(--success-soft);
 }
 
-.state_syncing {
+.state_syncing,
+.state_connecting {
   color: var(--accent);
   background: var(--accent-soft);
 }

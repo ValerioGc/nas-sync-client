@@ -5,6 +5,7 @@ interface ClientFixture {
   snapshot: Snapshot;
   history: HistoryEntry[];
   credentials: string;
+  opened: string[];
 }
 
 declare global {
@@ -26,11 +27,19 @@ export const test = base.extend<{ nativeClient: void }>({
             link: null,
             paused: false,
             syncs: [],
-            preferences: { notifications: true, autostart: false, maxSendKbps: 0, maxRecvKbps: 0 },
+            preferences: {
+              notifications: true,
+              autostart: false,
+              startMinimized: true,
+              panel: false,
+              maxSendKbps: 0,
+              maxRecvKbps: 0,
+            },
             appearance: { locale: 'en', theme: 'dark' },
           },
           history: [],
           credentials: 'secret',
+          opened: [],
         };
         window.__clientFixture = fixture;
         const state = () => fixture.snapshot;
@@ -130,6 +139,17 @@ export const test = base.extend<{ nativeClient: void }>({
           },
           remove_sync: (args) => {
             state().syncs = state().syncs.filter((item) => item.id !== args.id);
+          },
+          panel_state: () => 'inactive',
+          update_state: () => ({ status: 'unavailable', version: '0.9.2' }),
+          save_preferences: (args) => {
+            state().preferences = args.preferences as Snapshot['preferences'];
+          },
+          open_sync_folder: (args) => {
+            fixture.opened.push(String(args.id));
+          },
+          set_appearance: (args) => {
+            state().appearance = args.appearance as Snapshot['appearance'];
           },
           set_paused: (args) => {
             state().paused = Boolean(args.paused);

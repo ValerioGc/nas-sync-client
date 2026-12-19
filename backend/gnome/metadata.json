@@ -1,0 +1,6 @@
+{
+  "uuid": "nas-sync@nasos.com",
+  "name": "NAS Sync",
+  "description": "Icon of NAS Sync in the top bar, with the latest synced files and the commands of the client.",
+  "shell-version": ["45", "46", "47", "48", "49"]
+}

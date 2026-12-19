@@ -107,6 +107,14 @@ input::placeholder {
   @extend %hint;
 }
 
+// The settings of a tab in one card, each on its own line.
+.options_card {
+  @include surface($background: var(--surface-soft), $radius: $radius_medium);
+  @extend %stack;
+  gap: $space_4;
+  padding: $space_4;
+}
+
 .empty_state {
   @extend %centered_stack;
 }

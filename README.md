@@ -11,13 +11,18 @@ the NAS, through the `nas-sync-manager` application installed on the NAS. The de
   credentials, used once to obtain a certificate of the computer.
 - Sync rules between a folder of the computer and a folder of a data disk of the NAS, two-way,
   computer to NAS or NAS to computer; pause, resume, edit and removal.
-- Per-sync and overall states covering synced, syncing, paused, and disconnected operation.
+- Per-sync and overall states covering synced, syncing, paused, connecting and disconnected
+  operation.
+- The folder of the computer opens in the file manager with a click on its path in the list.
 - The history of the updated files, kept on the computer, with the changes still waiting for the
   NAS.
 - A tray icon with the state, a menu to pause or resume, open the client or quit, and a summary
   window with the state and the last updated files.
-- Options for the NAS address, a step-by-step check of the connection, disconnection, notifications, startup with the system, and
-  bandwidth limits.
+- On GNOME, an optional extension with the icon of the client in the top bar. Its menu shows the
+  last updated files and the commands to open the client, pause or resume the sync and quit.
+- Options for theme and language, available before a NAS is linked too, the NAS address, a step-by-step
+  check of the connection, disconnection, notifications, startup with the system and with the window
+  closed, the GNOME extension, bandwidth limits and the installed version, each in its own tab.
 
 ## Getting started
 
@@ -59,6 +64,16 @@ and checks its SHA-256 (`scripts/build/engine.mjs`).
 
 Closing the window keeps the client in the tray. On Windows a click on the tray icon opens the
 summary and a double click opens the client; on Linux the summary is in the tray menu.
+
+### GNOME extension
+
+GNOME shows no tray icons by itself. The option **Icon in the top bar**, off by default and present
+only on Linux, installs an extension for GNOME 45 to 49 in the folder of the user. At the first
+activation the icon appears after logging out and back in, since GNOME looks for new extensions
+only then. The icon is in the bar while the client runs.
+
+Turning the option off removes the extension. It can also be turned off from a console or over SSH
+with `rm -r ~/.local/share/gnome-shell/extensions/nas-sync@nasos.com`, followed by a new login.
 
 ## NAS requirements
 

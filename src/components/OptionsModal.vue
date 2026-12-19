@@ -1,17 +1,23 @@
 <script setup lang="ts">
 
-import { ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from '@/i18n/i18n';
-import { formatFingerprint } from '@/services/client';
-import type { ClientError, LinkView, Preferences } from '@/types';
+import { formatFingerprint, getPanelState, getUpdateState } from '@/services/client';
+import type { ClientError, LinkView, PanelState, Preferences, UpdateState } from '@/types';
 
+import AppearanceOptions from '@/components/AppearanceOptions.vue';
 import CommonModal from '@/components/common/CommonModal.vue';
 import CommonSwitch from '@/components/common/CommonSwitch.vue';
+import CommonTabs from '@/components/common/CommonTabs.vue';
 import ConfirmModal from '@/components/common/ConfirmModal.vue';
 import ConnectionCheck from '@/components/ConnectionCheck.vue';
+import PanelOptions from '@/components/PanelOptions.vue';
+import UpdateOptions from '@/components/UpdateOptions.vue';
+
+type Tab = 'general' | 'panel' | 'bandwidth' | 'connection' | 'updates';
 
 interface Props {
-  link: LinkView;
+  link: LinkView | null;
   preferences: Preferences;
   busy: boolean;
   error: ClientError | null;
@@ -28,10 +34,38 @@ const emit = defineEmits<{
 
 const { t, errorText } = useI18n();
 
-const host = ref(props.link.host);
-const port = ref(props.link.port);
+const host = ref(props.link?.host ?? '');
+const port = ref(props.link?.port ?? 443);
 const draft = ref<Preferences>({ ...props.preferences });
 const confirming = ref(false);
+const chosen = ref<Tab>('general');
+const panel = ref<PanelState>(null);
+const update = ref<UpdateState | null>(null);
+
+const tabs = computed(() => {
+  const all: { id: Tab; label: string; shown: boolean }[] = [
+    { id: 'general', label: t('generalSection'), shown: true },
+    { id: 'panel', label: t('panelSection'), shown: Boolean(panel.value) },
+    { id: 'bandwidth', label: t('bandwidthSection'), shown: true },
+    { id: 'connection', label: t('connectionSection'), shown: Boolean(props.link) },
+    { id: 'updates', label: t('updatesSection'), shown: Boolean(update.value) },
+  ];
+  return all.filter((tab) => tab.shown);
+});
+
+const tab = computed<Tab>({
+  get: () => (tabs.value.some(({ id }) => id === chosen.value) ? chosen.value : 'general'),
+  set: (value) => {
+    chosen.value = value;
+  },
+});
+
+onMounted(async () => {
+  [panel.value, update.value] = await Promise.all([
+    getPanelState().catch(() => null),
+    getUpdateState().catch(() => null),
+  ]);
+});
 
 const limit = (value: number) => Math.min(Math.max(Math.floor(Number(value) || 0), 0), 1_048_576);
 
@@ -52,10 +86,15 @@ function disconnect() {
 
 <template>
   <CommonModal :title="t('optionsTitle')" @close="emit('close')">
-    <form id="options_form" class="options" @submit.prevent="save">
-      <section class="options_section" aria-labelledby="general_title">
-        <h3 id="general_title">{{ t('generalSection') }}</h3>
-        <div class="options_card">
+    <CommonTabs v-model="tab" :label="t('optionsTitle')" :tabs="tabs">
+      <form
+        v-show="tab !== 'connection' && tab !== 'updates'"
+        id="options_form"
+        class="options_card"
+        @submit.prevent="save"
+      >
+        <template v-if="tab === 'general'">
+          <AppearanceOptions />
           <CommonSwitch
             v-model="draft.notifications"
             :label="t('notifications')"
@@ -67,12 +106,16 @@ function disconnect() {
             :label="t('autostart')"
             testid="options_autostart"
           />
-        </div>
-      </section>
-
-      <section class="options_section" aria-labelledby="bandwidth_title">
-        <h3 id="bandwidth_title">{{ t('bandwidthSection') }}</h3>
-        <div class="options_card">
+          <CommonSwitch
+            v-if="draft.autostart"
+            v-model="draft.startMinimized"
+            :label="t('startMinimized')"
+            :hint="t('startMinimizedHint')"
+            testid="options_minimized"
+          />
+        </template>
+        <PanelOptions v-else-if="tab === 'panel' && panel" v-model="draft.panel" :state="panel" />
+        <template v-else-if="tab === 'bandwidth'">
           <div class="field_row">
             <label class="field field_wide">
               {{ t('maxSend') }}
@@ -90,13 +133,10 @@ function disconnect() {
             </label>
           </div>
           <p class="hint">{{ t('bandwidthHint') }}</p>
-        </div>
-      </section>
-    </form>
+        </template>
+      </form>
 
-    <section class="options_section" aria-labelledby="connection_title">
-      <h3 id="connection_title">{{ t('connectionSection') }}</h3>
-      <div class="options_card">
+      <div v-if="tab === 'connection' && link" class="options_card">
         <dl class="link_details">
           <div>
             <dt>{{ t('computerName') }}</dt>
@@ -128,12 +168,15 @@ function disconnect() {
         <p class="hint">{{ t('moveHint') }}</p>
         <ConnectionCheck />
       </div>
-    </section>
+
+      <UpdateOptions v-else-if="tab === 'updates' && update" :state="update" />
+    </CommonTabs>
 
     <p v-if="error" class="error_message" role="alert">{{ errorText(error) }}</p>
 
     <div class="modal_actions">
       <button
+        v-if="tab === 'connection'"
         type="button"
         class="secondary_button danger_text"
         :disabled="busy"
@@ -166,36 +209,6 @@ function disconnect() {
 </template>
 
 <style scoped lang="scss">
-
-.options {
-  @extend %stack;
-  gap: $space_6;
-}
-
-.options_section {
-  @extend %stack;
-  gap: $space_2;
-
-  & + .options_section {
-    margin-top: $space_6;
-  }
-
-  h3 {
-    @extend %muted_label;
-    font-size: $font_small;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-}
-
-// The settings of a section in one card, each on its own line.
-.options_card {
-  @include surface($background: var(--surface-soft), $radius: $radius_medium);
-  @extend %stack;
-  gap: $space_4;
-  padding: $space_4;
-}
 
 .link_details {
   display: grid;

@@ -34,7 +34,10 @@ async function app(state = snapshot(), more: Record<string, unknown> = {}) {
 it('shows the wizard until a NAS is connected', async () => {
   const wrapper = await app(snapshot({ link: null, status: 'unconfigured', syncs: [] }));
   expect(byTestId('connect_wizard')).not.toBeNull();
-  expect(byTestId('open_options')).toBeNull();
+  expect(document.getElementById('language')).toBeNull();
+  byTestId('open_options')?.click();
+  await flushPromises();
+  expect(document.querySelector('dialog #language')).not.toBeNull();
   wrapper.unmount();
 });
 
@@ -93,6 +96,28 @@ it('pauses everything and a single sync, and reports a refusal', async () => {
   byTestId('toggle_all')?.click();
   await flushPromises();
   expect(body()).toContain('An operation is already running');
+  wrapper.unmount();
+});
+
+it('opens the folder of a sync and says when it cannot', async () => {
+  const wrapper = await app(snapshot(), { open_sync_folder: undefined });
+  byTestId('open_folder')?.click();
+  await flushPromises();
+  expect(invoke).toHaveBeenCalledWith('open_sync_folder', { id: 'f-1' });
+  expect(document.body.querySelector('[role="alert"]')).toBeNull();
+  answer({
+    get_state: snapshot(),
+    get_history: [],
+    open_sync_folder: () => Promise.reject('folder_not_opened'),
+  });
+  byTestId('open_folder')?.click();
+  await flushPromises();
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
+    'The folder was not opened',
+  );
+  byTestId('open_options')?.click();
+  await flushPromises();
+  expect(document.body.querySelector('[role="alert"]')).toBeNull();
   wrapper.unmount();
 });
 
@@ -172,13 +197,24 @@ it('changes the options, the address of the NAS and disconnects it', async () =>
   document.getElementById('options_form')?.dispatchEvent(new Event('submit'));
   await flushPromises();
   expect(invoke).toHaveBeenCalledWith('save_preferences', {
-    preferences: { notifications: true, autostart: false, maxSendKbps: 0, maxRecvKbps: 0 },
+    preferences: {
+      notifications: true,
+      autostart: false,
+      startMinimized: true,
+      panel: false,
+      maxSendKbps: 0,
+      maxRecvKbps: 0,
+    },
   });
   await options();
+  byTestId('tab_connection')?.click();
+  await flushPromises();
   byTestId('options_move')?.closest('form')?.dispatchEvent(new Event('submit'));
   await flushPromises();
   expect(invoke).toHaveBeenCalledWith('move_nas', { host: '192.168.1.15', port: 443 });
   await options();
+  byTestId('tab_connection')?.click();
+  await flushPromises();
   byTestId('options_disconnect')?.click();
   await flushPromises();
   byTestId('confirm_action')?.click();

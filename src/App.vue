@@ -7,6 +7,7 @@ import {
   createSync,
   disconnectNas,
   moveNas,
+  openSyncFolder,
   removeSync,
   savePreferences,
   setPaused,
@@ -19,7 +20,6 @@ import ConfirmModal from '@/components/common/ConfirmModal.vue';
 import ConnectWizard from '@/components/ConnectWizard.vue';
 import HistoryList from '@/components/HistoryList.vue';
 import OptionsModal from '@/components/OptionsModal.vue';
-import PageHeader from '@/components/layout/PageHeader.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import SyncList from '@/components/SyncList.vue';
 import SyncRuleModal from '@/components/SyncRuleModal.vue';
@@ -58,6 +58,7 @@ async function act(action: () => Promise<unknown>, close: () => void) {
 const closeRule = () => (editing.value = undefined);
 const create = (sync: NewSync) => act(() => createSync(sync), closeRule);
 const change = (id: string, sync: SyncChange) => act(() => updateSync(id, sync), closeRule);
+const openFolder = (sync: SyncView) => run(() => openSyncFolder(sync.id));
 const pause = (sync: SyncView, paused: boolean) => run(() => updateSync(sync.id, { paused }));
 
 function remove() {
@@ -79,6 +80,11 @@ const save = (preferences: Preferences) =>
     () => (optionsOpen.value = false),
   );
 
+function openOptions() {
+  error.value = null;
+  optionsOpen.value = true;
+}
+
 function openRule(sync: SyncView | null) {
   error.value = null;
   editing.value = sync;
@@ -96,23 +102,20 @@ function openRule(sync: SyncView | null) {
           <h1>{{ t('appTitle') }}</h1>
           <p class="body_copy">{{ t('appDescription') }}</p>
         </div>
-        <div class="intro_actions">
-          <PageHeader />
-          <button
-            v-if="snapshot?.link"
-            class="icon_button"
-            :aria-label="t('options')"
-            :title="t('options')"
-            data-testid="open_options"
-            @click="optionsOpen = true"
-          >
-            <span
-              class="icon"
-              :style="{ '--icon_url': `url(${settingsIcon})` }"
-              aria-hidden="true"
-            ></span>
-          </button>
-        </div>
+        <button
+          v-if="snapshot"
+          class="icon_button"
+          :aria-label="t('options')"
+          :title="t('options')"
+          data-testid="open_options"
+          @click="openOptions"
+        >
+          <span
+            class="icon"
+            :style="{ '--icon_url': `url(${settingsIcon})` }"
+            aria-hidden="true"
+          ></span>
+        </button>
       </div>
 
       <output v-if="!snapshot" class="empty_state loading_state">
@@ -228,6 +231,7 @@ function openRule(sync: SyncView | null) {
               v-if="snapshot.syncs.length"
               :syncs="snapshot.syncs"
               :busy="busy"
+              @open="openFolder"
               @pause="pause"
               @edit="openRule"
               @remove="removing = $event"
@@ -273,18 +277,19 @@ function openRule(sync: SyncView | null) {
           @close="removing = null"
           @confirm="remove"
         />
-        <OptionsModal
-          v-if="optionsOpen"
-          :link="snapshot.link"
-          :preferences="snapshot.preferences"
-          :busy="busy"
-          :error="error"
-          @close="optionsOpen = false"
-          @move="move"
-          @disconnect="disconnect"
-          @save="save"
-        />
       </template>
+
+      <OptionsModal
+        v-if="snapshot && optionsOpen"
+        :link="snapshot.link"
+        :preferences="snapshot.preferences"
+        :busy="busy"
+        :error="error"
+        @close="optionsOpen = false"
+        @move="move"
+        @disconnect="disconnect"
+        @save="save"
+      />
     </main>
   </div>
 </template>
@@ -317,11 +322,6 @@ function openRule(sync: SyncView | null) {
 
 .intro_copy {
   max-width: $intro_width;
-}
-
-.intro_actions {
-  @extend %fx_base;
-  gap: $space_2;
 }
 
 h1 {

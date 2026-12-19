@@ -14,6 +14,8 @@ Feature: NAS Sync client
     Given the client is connected to the NAS
     When I create a sync of my Photos folder with the NAS
     Then the sync is listed as synced
+    When I click the folder of the computer
+    Then the folder of the sync is opened
     When I pause the sync
     Then the sync is listed as paused
     When I remove the sync
@@ -30,6 +32,21 @@ Feature: NAS Sync client
     Then the new address is shown
     When I disconnect the NAS in the options
     Then the connection wizard is shown
+
+  Scenario: The options change the theme and the language before a NAS is linked
+    Given the client is open without a NAS
+    When I choose the light theme and Italian in the options
+    Then the client is light and in Italian
+
+  Scenario: The options start the client closed and put its icon in the top bar of GNOME
+    Given the client is connected to the NAS
+    When I turn on the start with the system and the GNOME extension
+    Then the client starts closed and its icon is in the top bar
+
+  Scenario: The options name the installed version
+    Given the client is connected to the NAS
+    When I open the updates in the options
+    Then the installed version is shown without an update to install
 
   Scenario: The options check each step of the connection
     Given the client is connected to the NAS

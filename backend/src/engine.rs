@@ -530,6 +530,26 @@ impl Engine {
         })
     }
 
+    /// Paths of the files a folder has, separated by `/`.
+    pub async fn files(&self, folder: &str) -> Result<Vec<String>, String> {
+        let tree = self
+            .get(&format!("/rest/db/browse?folder={folder}"))
+            .await?;
+        let mut files = Vec::new();
+        let mut pending = vec![(String::new(), &tree)];
+        while let Some((parent, entries)) = pending.pop() {
+            for entry in entries.as_array().into_iter().flatten() {
+                let path = format!("{parent}{}", entry["name"].as_str().unwrap_or_default());
+                if entry["type"] == "FILE_INFO_TYPE_FILE" {
+                    files.push(path);
+                } else {
+                    pending.push((format!("{path}/"), &entry["children"]));
+                }
+            }
+        }
+        Ok(files)
+    }
+
     /// The events after `since`, waiting for one at most `EVENTS_WAIT` seconds.
     pub async fn events(&self, since: u64) -> Result<Vec<Value>, String> {
         let events = self

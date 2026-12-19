@@ -8,10 +8,12 @@ import type {
   HistoryEntry,
   NasDevice,
   NewSync,
+  PanelState,
   Preferences,
   Probe,
   Snapshot,
   SyncChange,
+  UpdateState,
 } from '@/types';
 
 const CODES = new Set<ClientError>([
@@ -33,6 +35,8 @@ const CODES = new Set<ClientError>([
   'folder_taken',
   'not_connected',
   'sync_port_unreachable',
+  'folder_not_opened',
+  'extension_not_changed',
   'busy',
 ]);
 
@@ -94,10 +98,16 @@ export const updateSync = (id: string, change: SyncChange) =>
 
 export const removeSync = (id: string) => command<void>('remove_sync', { id });
 
+export const openSyncFolder = (id: string) => command<void>('open_sync_folder', { id });
+
 export const setPaused = (paused: boolean) => command<void>('set_paused', { paused });
 
 export const savePreferences = (preferences: Preferences) =>
   command<void>('save_preferences', { preferences });
+
+export const getPanelState = () => command<PanelState>('panel_state');
+
+export const getUpdateState = () => command<UpdateState>('update_state');
 
 export const setAppearance = (appearance: Appearance) =>
   command<void>('set_appearance', { appearance });

@@ -1,4 +1,4 @@
-use super::*;
+use super::{Exchange::*, *};
 use crate::secret::Memory;
 
 use crate::test_support::{
@@ -55,22 +55,23 @@ fn the_folder_of_the_nas_shows_the_name_of_its_disk() {
 #[test]
 fn a_sync_shows_what_the_computer_and_the_nas_say_of_it() {
     let synced = remote("f-1", "synced");
-    let state = |sync: &RemoteSync, local: Option<&FolderStatus>, connected, paused| {
-        view_of(sync, local, connected, paused, &volumes(), true).state
+    let state = |sync: &RemoteSync, local: Option<&FolderStatus>, exchange, paused| {
+        view_of(sync, local, exchange, paused, &volumes(), true).state
     };
-    assert_eq!(state(&synced, None, true, false), "synced");
-    assert_eq!(state(&synced, None, true, true), "paused");
-    assert_eq!(state(&synced, None, false, false), "offline");
+    assert_eq!(state(&synced, None, Connected, false), "synced");
+    assert_eq!(state(&synced, None, Connected, true), "paused");
+    assert_eq!(state(&synced, None, Disconnected, false), "offline");
+    assert_eq!(state(&synced, None, Connecting, false), "connecting");
     let revoked = RemoteSync {
         revoked: true,
         ..synced.clone()
     };
-    assert_eq!(state(&revoked, None, true, false), "revoked");
+    assert_eq!(state(&revoked, None, Connected, false), "revoked");
     let failing = FolderStatus {
         error: "no space".into(),
         ..FolderStatus::default()
     };
-    assert_eq!(state(&synced, Some(&failing), true, false), "error");
+    assert_eq!(state(&synced, Some(&failing), Connected, false), "error");
     let busy = FolderStatus {
         state: "syncing".into(),
         global_bytes: 200,
@@ -78,20 +79,23 @@ fn a_sync_shows_what_the_computer_and_the_nas_say_of_it() {
         need_files: 2,
         ..FolderStatus::default()
     };
-    let view = view_of(&synced, Some(&busy), true, false, &volumes(), true);
+    let view = view_of(&synced, Some(&busy), Connected, false, &volumes(), true);
     assert_eq!(
         (view.state.as_str(), view.progress),
         ("syncing", Some(75.0))
     );
     assert_eq!(view.nas_label, "Dati/Photos");
     assert_eq!(
-        state(&remote("f-1", "scanning"), None, true, false),
+        state(&remote("f-1", "scanning"), None, Connected, false),
         "syncing"
     );
-    assert_eq!(state(&remote("f-1", "error"), None, true, false), "error");
+    assert_eq!(
+        state(&remote("f-1", "error"), None, Connected, false),
+        "error"
+    );
 
     assert_eq!(
-        view_of(&synced, None, true, false, &volumes(), false).state,
+        view_of(&synced, None, Connected, false, &volumes(), false).state,
         "unchosen"
     );
 }
@@ -145,20 +149,23 @@ fn linked() -> Settings {
 fn the_client_is_as_far_as_its_least_advanced_sync() {
     let view = |state: &str| SyncView {
         state: state.into(),
-        ..view_of(&remote("f", "synced"), None, true, false, &[], true)
+        ..view_of(&remote("f", "synced"), None, Connected, false, &[], true)
     };
     let settings = linked();
     assert_eq!(
-        overall(&Settings::default(), true, None, true, &[]),
+        overall(&Settings::default(), true, None, Connected, &[]),
         (Status::Unconfigured, None)
     );
     let paused = Settings {
         paused: true,
         ..settings.clone()
     };
-    assert_eq!(overall(&paused, true, None, true, &[]).0, Status::Paused);
     assert_eq!(
-        overall(&settings, false, None, true, &[]),
+        overall(&paused, true, None, Connected, &[]).0,
+        Status::Paused
+    );
+    assert_eq!(
+        overall(&settings, false, None, Connected, &[]),
         (Status::Disconnected, Some(ClientError::EngineUnavailable))
     );
     assert_eq!(
@@ -166,33 +173,44 @@ fn the_client_is_as_far_as_its_least_advanced_sync() {
             &settings,
             true,
             Some(ClientError::NasUnreachable),
-            true,
+            Connected,
             &[]
         ),
         (Status::Disconnected, Some(ClientError::NasUnreachable))
     );
     assert_eq!(
-        overall(&settings, true, None, false, &[view("synced")]),
+        overall(&settings, true, None, Disconnected, &[view("synced")]),
         (Status::Disconnected, Some(ClientError::NotConnected))
     );
-    assert_eq!(overall(&settings, true, None, false, &[]).0, Status::Synced);
+    assert_eq!(
+        overall(&settings, true, None, Connecting, &[view("synced")]),
+        (Status::Connecting, None)
+    );
+    assert_eq!(
+        overall(&settings, true, None, Disconnected, &[view("paused")]),
+        (Status::Paused, None)
+    );
+    assert_eq!(
+        overall(&settings, true, None, Disconnected, &[]).0,
+        Status::Synced
+    );
     assert_eq!(
         overall(
             &settings,
             true,
             None,
-            true,
+            Connected,
             &[view("synced"), view("syncing")]
         )
         .0,
         Status::Syncing
     );
     assert_eq!(
-        overall(&settings, true, None, true, &[view("error")]).0,
+        overall(&settings, true, None, Connected, &[view("error")]).0,
         Status::Error
     );
     assert_eq!(
-        overall(&settings, true, None, true, &[view("synced")]).0,
+        overall(&settings, true, None, Connected, &[view("synced")]).0,
         Status::Synced
     );
 }
@@ -342,6 +360,15 @@ async fn a_computer_pairs_syncs_and_unpairs() {
     assert_eq!(last, 3);
     assert_eq!(client.record(entries).len(), 1);
     assert_eq!(client.history(10)[0].path, "a.jpg");
+    assert_eq!(client.history(10)[0].action, "added");
+    assert_eq!(
+        client.local_folder("f-1").await,
+        Ok(PathBuf::from("/tmp/nas-sync-photos"))
+    );
+    assert_eq!(
+        client.local_folder("unknown").await,
+        Err(ClientError::InvalidSync)
+    );
 
     assert_eq!(client.folders("").await.unwrap()[0].name, "Dati");
     let taken = NewSync {
@@ -397,6 +424,8 @@ async fn a_computer_pairs_syncs_and_unpairs() {
         .save_preferences(Preferences {
             notifications: false,
             autostart: false,
+            start_minimized: true,
+            panel: false,
             max_send_kbps: 64,
             max_recv_kbps: 0,
         })
@@ -578,7 +607,16 @@ async fn a_closed_sync_port_is_named_and_its_changes_wait() {
     client.record(entries);
     client.tick().await;
     let snapshot = client.snapshot().await;
+    assert_eq!(
+        (snapshot.status, snapshot.problem),
+        (Status::Connecting, None)
+    );
+    assert_eq!(snapshot.syncs[0].state, "connecting");
+    client.inner.lock().await.disconnected_since = Instant::now().checked_sub(CONNECT_WAIT);
+    client.tick().await;
+    let snapshot = client.snapshot().await;
     assert_eq!(snapshot.status, Status::Disconnected);
+    assert_eq!(snapshot.syncs[0].state, "offline");
     assert_eq!(snapshot.problem, Some(ClientError::SyncPortUnreachable));
     assert!(!client.history(1)[0].sent);
 
@@ -708,4 +746,62 @@ async fn a_broken_keyring_is_named_and_does_not_keep_the_nas_linked() {
     assert!(settings::load(&scratch.0).unwrap().link.is_none());
     let log = std::fs::read_to_string(scratch.0.join("client.log")).unwrap();
     assert!(log.contains("saved link not opened") && log.contains("key not removed"));
+}
+
+#[tokio::test]
+async fn the_files_found_by_a_new_sync_are_added_and_lost_events_are_made_up_for() {
+    let gateway = nas(CA);
+    let api = http(|request| match request.path.as_str() {
+        "/rest/system/status" => reply(200, &format!(r#"{{"myID":"{PC_ID}"}}"#)),
+        "/rest/config/devices" | "/rest/config/folders" => reply(200, "[]"),
+        "/rest/db/browse?folder=f-1" => reply(
+            200,
+            r#"[{"name":"2026","type":"FILE_INFO_TYPE_DIRECTORY","children":[{"name":"lost.jpg","type":"FILE_INFO_TYPE_FILE"}]}]"#,
+        ),
+        path if path.starts_with("/rest/events") => {
+            let event = |id: u32, path: &str| {
+                format!(
+                    r#"{{"id":{id},"type":"LocalChangeDetected","time":"t","data":{{"folder":"f-1","type":"file","action":"modified","path":"{path}"}}}}"#
+                )
+            };
+            let events = if path.contains("since=0&") {
+                [event(1, "a.jpg"), event(2, "a.jpg")].join(",")
+            } else if path.contains("since=2&") {
+                event(9, "b.jpg")
+            } else {
+                event(10, "2026/lost.jpg")
+            };
+            reply(200, &format!("[{events}]"))
+        }
+        _ => reply(200, ""),
+    });
+    let scratch = Scratch::new("client-added");
+    let computer = Scratch::new("client-added-computer");
+    let client = linked_client(&scratch, "127.0.0.1", (gateway.port, 9), api.port);
+    client
+        .create(NewSync {
+            name: "Photos".into(),
+            nas_path: "v-1/Photos".into(),
+            pc_path: computer.0.to_string_lossy().into_owned(),
+            mode: "two-way".into(),
+        })
+        .await
+        .unwrap();
+    let mut since = 0;
+    let mut actions = Vec::new();
+    for _ in 0..3 {
+        let (last, entries) = client.follow_events(since).await.unwrap();
+        since = last;
+        actions.extend(entries.into_iter().map(|entry| (entry.path, entry.action)));
+    }
+    let expected = [
+        ("a.jpg", "added"),
+        ("a.jpg", "modified"),
+        ("b.jpg", "added"),
+        ("2026/lost.jpg", "modified"),
+    ];
+    assert_eq!(
+        actions,
+        expected.map(|(path, action)| (path.to_owned(), action.to_owned()))
+    );
 }

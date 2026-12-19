@@ -8,9 +8,16 @@ use crate::{
     error::ClientError,
     history::Entry,
     nas::{Choice, NewSync, Probe, SyncChange},
+    opener,
     settings::{Appearance, Preferences},
     tray,
 };
+#[cfg(target_os = "linux")]
+use crate::{
+    gnome::{self, Extension},
+    panel::{self, Panel, PanelState},
+};
+use serde::Serialize;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_autostart::ManagerExt as _;
@@ -145,6 +152,15 @@ pub async fn remove_sync(state: State<'_, AppState>, id: String) -> Answer<()> {
     exclusive(&state, "remove_sync", state.client.remove(&id)).await
 }
 
+/// Opens the folder of a sync on this computer. The window names the sync, never the path.
+#[tauri::command]
+pub async fn open_sync_folder(state: State<'_, AppState>, id: String) -> Answer<()> {
+    let folder = state.client.local_folder(&id).await?;
+    tauri::async_runtime::spawn_blocking(move || opener::open(&folder))
+        .await
+        .map_err(|_| ClientError::FolderNotOpened)?
+}
+
 #[tauri::command]
 pub async fn set_paused(state: State<'_, AppState>, paused: bool) -> Answer<()> {
     exclusive(&state, "set_paused", state.client.set_paused(paused)).await
@@ -156,14 +172,95 @@ pub async fn save_preferences(
     state: State<'_, AppState>,
     preferences: Preferences,
 ) -> Answer<()> {
-    exclusive(
-        &state,
-        "save_preferences",
-        state.client.save_preferences(preferences),
-    )
+    exclusive(&state, "save_preferences", async {
+        #[cfg(target_os = "linux")]
+        if state.client.settings().await.panel != preferences.panel {
+            change_panel(&app, &state.client, preferences.panel).await?;
+        }
+        state.client.save_preferences(preferences).await
+    })
     .await?;
     apply_autostart(&app, preferences.autostart);
     Ok(())
+}
+
+/// Installs or removes the GNOME extension, and starts or stops answering it.
+#[cfg(target_os = "linux")]
+async fn change_panel(app: &AppHandle, client: &Client, enabled: bool) -> Answer<()> {
+    let data = app
+        .path()
+        .data_dir()
+        .map_err(|_| ClientError::ExtensionNotChanged)?;
+    let panel = app.state::<Panel>();
+    if enabled {
+        publish(app, client).await;
+        panel
+            .start()
+            .map_err(|_| ClientError::ExtensionNotChanged)?;
+    } else {
+        panel.stop();
+    }
+    let changed = tauri::async_runtime::spawn_blocking(move || {
+        let extension = Extension::new(&data);
+        if enabled {
+            extension.enable()
+        } else {
+            extension.disable()
+        }
+    })
+    .await
+    .map_err(|_| ClientError::ExtensionNotChanged)?;
+    if enabled && changed.is_err() {
+        panel.stop();
+    }
+    changed
+}
+
+/// Gives the GNOME extension the state and the latest files.
+#[cfg(target_os = "linux")]
+pub async fn publish(app: &AppHandle, client: &Client) {
+    let snapshot = client.snapshot().await;
+    let entries = client.history(panel::ENTRIES);
+    app.state::<Panel>()
+        .publish(panel::view(&snapshot, &entries));
+}
+
+/// The state of the GNOME extension, or nothing on other systems.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub async fn panel_state(panel: State<'_, Panel>) -> Answer<Option<PanelState>> {
+    if panel.connected() {
+        return Ok(Some(PanelState::Active));
+    }
+    let supported = tauri::async_runtime::spawn_blocking(gnome::supported)
+        .await
+        .unwrap_or(false);
+    Ok(Some(if supported {
+        PanelState::Inactive
+    } else {
+        PanelState::Unsupported
+    }))
+}
+
+#[cfg(not(target_os = "linux"))]
+#[tauri::command]
+pub fn panel_state() -> Option<()> {
+    None
+}
+
+#[derive(Debug, Serialize)]
+pub struct UpdateState {
+    status: &'static str,
+    version: &'static str,
+}
+
+/// The installed version. No update source is configured, so the status is always `unavailable`.
+#[tauri::command]
+pub fn update_state() -> UpdateState {
+    UpdateState {
+        status: "unavailable",
+        version: env!("CARGO_PKG_VERSION"),
+    }
 }
 
 /// Enables or disables the start of the client with the system, as the preferences require.

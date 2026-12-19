@@ -34,6 +34,8 @@ const errorKeys: Record<ClientError, MessageKey> = {
   folder_taken: 'errorFolderTaken',
   not_connected: 'errorNotConnected',
   sync_port_unreachable: 'errorSyncPortUnreachable',
+  folder_not_opened: 'errorFolderNotOpened',
+  extension_not_changed: 'errorExtensionNotChanged',
   busy: 'errorBusy',
 };
 

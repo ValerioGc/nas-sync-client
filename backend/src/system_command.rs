@@ -7,6 +7,42 @@ use std::{
 
 const MAX_OUTPUT: u64 = 65536;
 
+/// Toolkit settings an AppImage makes for itself, without naming its folder.
+const APPIMAGE_ONLY: [&str; 2] = ["GDK_BACKEND", "GTK_THEME"];
+
+/// The variables an AppImage changed for its own libraries, with the value for other programs.
+fn restored(
+    variables: impl Iterator<Item = (String, String)>,
+    appdir: &str,
+) -> Vec<(String, Option<String>)> {
+    variables
+        .filter(|(name, value)| value.contains(appdir) || APPIMAGE_ONLY.contains(&name.as_str()))
+        .map(|(name, value)| {
+            let outside: Vec<&str> = value
+                .split(':')
+                .filter(|part| !part.is_empty() && !part.contains(appdir))
+                .collect();
+            let kept = !outside.is_empty() && !APPIMAGE_ONLY.contains(&name.as_str());
+            (name, kept.then(|| outside.join(":")))
+        })
+        .collect()
+}
+
+/// Gives a program of the system the environment it would have outside an AppImage.
+pub fn outside_appimage(command: &mut Command) {
+    if let Some(appdir) = std::env::var("APPDIR").ok().filter(|path| !path.is_empty()) {
+        let variables = std::env::vars_os().filter_map(|(name, value)| {
+            Some((name.into_string().ok()?, value.into_string().ok()?))
+        });
+        for (name, value) in restored(variables, &appdir) {
+            let _ = match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            };
+        }
+    }
+}
+
 /// A file avoids pipe backpressure and reader threads that could outlive a timeout.
 pub fn output(command: &mut Command, timeout: Duration) -> Option<Vec<u8>> {
     let mut capture = tempfile::NamedTempFile::new().ok()?;

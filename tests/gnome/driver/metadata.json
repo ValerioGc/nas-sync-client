@@ -1,0 +1,6 @@
+{
+  "uuid": "nas-sync-test@nasos.com",
+  "name": "NAS Sync test driver",
+  "description": "Uses the extension of NAS Sync inside a GNOME Shell without a screen.",
+  "shell-version": ["45", "46", "47", "48", "49"]
+}

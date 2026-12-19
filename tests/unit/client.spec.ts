@@ -73,7 +73,14 @@ it('sends every command with its typed arguments', async () => {
   const sync = { name: 'A', nasPath: 'v-1/A', pcPath: '/a', mode: 'two-way' as const };
   await createSync(sync);
   expect(invoke).toHaveBeenLastCalledWith('create_sync', { sync });
-  const preferences = { notifications: true, autostart: true, maxSendKbps: 1, maxRecvKbps: 2 };
+  const preferences = {
+    notifications: true,
+    autostart: true,
+    startMinimized: true,
+    panel: false,
+    maxSendKbps: 1,
+    maxRecvKbps: 2,
+  };
   await savePreferences(preferences);
   expect(invoke).toHaveBeenLastCalledWith('save_preferences', { preferences });
   await setAppearance({ locale: 'en', theme: 'light' });

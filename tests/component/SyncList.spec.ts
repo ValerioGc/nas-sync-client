@@ -34,9 +34,18 @@ it('shows each sync with its folders, mode, state and progress', () => {
   expect(rows[2]?.find('button[aria-label="Pause Old"]').attributes('disabled')).toBeDefined();
 });
 
-it('pauses, resumes, edits and removes a sync', async () => {
+it('opens no folder until it is confirmed on this computer', () => {
+  const unchosen = sync({ state: 'unchosen' });
+  const wrapper = mount(SyncList, { props: { busy: false, syncs: [unchosen] } });
+  expect(wrapper.find('[data-testid="open_folder"]').exists()).toBe(false);
+  expect(wrapper.text()).toContain('/home/me/Photos');
+});
+
+it('opens, pauses, resumes, edits and removes a sync', async () => {
   const paused = sync({ id: 'f-2', name: 'Docs', state: 'paused' });
   const wrapper = mount(SyncList, { props: { busy: false, syncs: [sync(), paused] } });
+  await wrapper.get('button[aria-label="Open folder /home/me/Photos"]').trigger('click');
+  expect(wrapper.emitted('open')).toEqual([[sync()]]);
   await wrapper.get('button[aria-label="Pause Photos"]').trigger('click');
   await wrapper.get('button[aria-label="Resume Docs"]').trigger('click');
   await wrapper.get('button[aria-label="Edit Photos"]').trigger('click');

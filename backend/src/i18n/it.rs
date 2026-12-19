@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+use super::PanelLabels;
 use super::{NoticeLabels, TrayLabels};
 use crate::client::Status;
 
@@ -18,10 +20,32 @@ pub(super) const NOTICES: NoticeLabels = NoticeLabels {
     more_files: |first, count| format!("{first} e altri {count} file"),
 };
 
+#[cfg(target_os = "linux")]
+pub(super) const PANEL: PanelLabels = PanelLabels {
+    menu: "Menu",
+    file: "File",
+    folder: "Sincronizzazione",
+    action: "Operazione",
+    time: "Data",
+    empty: "Nessun file aggiornato",
+    actions,
+};
+
+#[cfg(target_os = "linux")]
+fn actions(action: &str) -> &'static str {
+    match action {
+        "added" => "Aggiunto",
+        "modified" => "Modificato",
+        "deleted" => "Eliminato",
+        _ => "Non sincronizzato",
+    }
+}
+
 fn status(status: Status) -> &'static str {
     match status {
         Status::Unconfigured => "NAS non collegato",
         Status::Paused => "Sincronizzazione sospesa",
+        Status::Connecting => "Collegamento al NAS in corso",
         Status::Disconnected => "NAS non raggiungibile",
         Status::Syncing => "Sincronizzazione in corso",
         Status::Synced => "Sincronizzato",

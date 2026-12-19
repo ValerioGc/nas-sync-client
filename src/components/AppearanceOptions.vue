@@ -36,7 +36,8 @@ const selectedTheme = computed<Theme>({
 </script>
 
 <template>
-  <header class="page_header" data-testid="page_header">
+  <div class="appearance_option">
+    <span>{{ t('theme') }}</span>
     <CommonSelect
       id="theme"
       v-model="selectedTheme"
@@ -47,6 +48,9 @@ const selectedTheme = computed<Theme>({
         { value: 'light', label: t('light') },
       ]"
     />
+  </div>
+  <div class="appearance_option">
+    <span>{{ t('language') }}</span>
     <CommonSelect
       id="language"
       v-model="selectedLocale"
@@ -57,24 +61,16 @@ const selectedTheme = computed<Theme>({
         { value: 'en', label: t('english') },
       ]"
     />
-  </header>
+  </div>
 </template>
 
 <style scoped lang="scss">
 
-.page_header {
-  @extend %fx_base;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: $space_2;
-  padding-top: $space_2;
-  flex-shrink: 0;
-}
-
-@include compact {
-  .page_header {
-    padding: 0;
-  }
+.appearance_option {
+  @extend %fx_between_center;
+  gap: $space_4;
+  font-size: $font_body;
+  font-weight: 600;
 }
 
 </style>

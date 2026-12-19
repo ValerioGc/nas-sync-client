@@ -21,5 +21,7 @@ pub enum ClientError {
     FolderTaken,
     NotConnected,
     SyncPortUnreachable,
+    FolderNotOpened,
+    ExtensionNotChanged,
     Busy,
 }

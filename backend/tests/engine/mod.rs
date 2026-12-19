@@ -235,6 +235,34 @@ async fn real_engine_starts_local_only_and_takes_the_nas_and_a_folder() {
         .starts_with("tcp://127.0.0.1:"));
     assert!(!engine.connected(NAS).await);
     assert!(engine.folder_status("abcde-12345").await.is_ok());
+
+    let photos = scratch.0.join("Photos");
+    fs::create_dir_all(photos.join("2026")).unwrap();
+    fs::write(photos.join("a.jpg"), "a").unwrap();
+    fs::write(photos.join("2026/b.jpg"), "b").unwrap();
+    let mut folder = Folder {
+        id: "photos".into(),
+        path: photos,
+        kind: "sendonly",
+        ..folder
+    };
+    engine.put_folder(&folder).await.unwrap();
+    let mut events = Vec::new();
+    while events.len() < 2 {
+        let since = events.len() as u64;
+        events.extend(engine.events(since).await.unwrap());
+    }
+    assert_eq!(events[0]["id"], 1);
+    assert!(events
+        .iter()
+        .all(|event| event["data"]["action"] == "modified"));
+    let mut files = engine.files("photos").await.unwrap();
+    files.sort();
+    assert_eq!(files, ["2026/b.jpg", "a.jpg"]);
+    folder.paused = true;
+    engine.put_folder(&folder).await.unwrap();
+    assert!(engine.files("photos").await.is_err());
+
     engine.remove_folder("abcde-12345").await.unwrap();
     engine.stop();
 }

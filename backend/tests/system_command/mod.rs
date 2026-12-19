@@ -40,3 +40,22 @@ fn terminates_a_process_that_exceeds_the_deadline() {
     assert!(output(&mut fixture("sleep"), Duration::from_millis(100)).is_none());
     assert!(started.elapsed() < Duration::from_secs(2));
 }
+
+#[test]
+fn programs_outside_the_appimage_get_the_variables_of_the_system() {
+    let variables = [
+        ("LD_LIBRARY_PATH", "/tmp/.mount_x/usr/lib"),
+        ("XDG_DATA_DIRS", "/tmp/.mount_x/usr/share:/usr/share::"),
+        ("GDK_BACKEND", "x11"),
+        ("HOME", "/home/me"),
+    ]
+    .map(|(name, value)| (name.to_owned(), value.to_owned()));
+    assert_eq!(
+        restored(variables.into_iter(), "/tmp/.mount_x"),
+        [
+            ("LD_LIBRARY_PATH".to_owned(), None),
+            ("XDG_DATA_DIRS".to_owned(), Some("/usr/share".to_owned())),
+            ("GDK_BACKEND".to_owned(), None),
+        ]
+    );
+}

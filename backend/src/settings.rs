@@ -31,6 +31,10 @@ pub struct Settings {
     pub paused: bool,
     pub notifications: bool,
     pub autostart: bool,
+    /// Whether the start with the system leaves the window closed.
+    pub start_minimized: bool,
+    /// Whether the GNOME extension shows the client in the top bar.
+    pub panel: bool,
     /// Bandwidth limits in KiB/s, 0 for none.
     pub max_send_kbps: u32,
     pub max_recv_kbps: u32,
@@ -72,6 +76,8 @@ impl Default for Settings {
             paused: false,
             notifications: true,
             autostart: false,
+            start_minimized: true,
+            panel: false,
             max_send_kbps: 0,
             max_recv_kbps: 0,
             appearance: Appearance::default(),
@@ -86,6 +92,8 @@ impl Default for Settings {
 pub struct Preferences {
     pub notifications: bool,
     pub autostart: bool,
+    pub start_minimized: bool,
+    pub panel: bool,
     pub max_send_kbps: u32,
     pub max_recv_kbps: u32,
 }
@@ -98,6 +106,8 @@ impl Settings {
         Preferences {
             notifications: self.notifications,
             autostart: self.autostart,
+            start_minimized: self.start_minimized,
+            panel: self.panel,
             max_send_kbps: self.max_send_kbps,
             max_recv_kbps: self.max_recv_kbps,
         }
@@ -109,6 +119,8 @@ impl Settings {
         }
         self.notifications = preferences.notifications;
         self.autostart = preferences.autostart;
+        self.start_minimized = preferences.start_minimized;
+        self.panel = preferences.panel;
         self.max_send_kbps = preferences.max_send_kbps;
         self.max_recv_kbps = preferences.max_recv_kbps;
         Ok(())

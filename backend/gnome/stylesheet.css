@@ -1,0 +1,28 @@
+.nas_sync_header {
+  spacing: 12px;
+}
+
+.nas_sync_title {
+  font-weight: bold;
+}
+
+.nas_sync_muted {
+  font-size: 0.9em;
+}
+
+.nas_sync_more {
+  border-radius: 99px;
+  padding: 8px;
+}
+
+.nas_sync_heading {
+  font-weight: bold;
+}
+
+.nas_sync_file {
+  width: 190px;
+}
+
+.nas_sync_folder {
+  width: 110px;
+}

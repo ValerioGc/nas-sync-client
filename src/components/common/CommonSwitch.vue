@@ -4,6 +4,7 @@ interface Props {
   label: string;
   hint?: string;
   testid?: string;
+  disabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -26,6 +27,7 @@ const checked = defineModel<boolean>({ default: false });
       type="checkbox"
       role="switch"
       :aria-checked="checked"
+      :disabled="props.disabled"
       :name="props.testid"
       :data-testid="props.testid"
     />
@@ -49,6 +51,10 @@ const checked = defineModel<boolean>({ default: false });
       &::after {
         transform: translate(calc(#{$space_8} - #{$space_5}), -50%);
       }
+    }
+
+    &:disabled + .common_switch_track {
+      opacity: 0.5;
     }
 
     &:focus-visible + .common_switch_track {

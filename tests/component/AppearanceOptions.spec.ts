@@ -1,7 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import PageHeader from '@/components/layout/PageHeader.vue';
+import AppearanceOptions from '@/components/AppearanceOptions.vue';
 import { setTheme } from '@/composables/useTheme';
 import { setLocale } from '@/i18n/i18n';
 import italian from '@/i18n/lang/it';
@@ -22,8 +22,8 @@ async function choose(wrapper: VueWrapper, id: string, label: string) {
   await option?.trigger('click');
 }
 
-it('applies the selected theme and language while keeping accessible names on icon controls', async () => {
-  const wrapper = mount(PageHeader, { attachTo: document.body });
+it('applies the selected theme and language with accessible names on the controls', async () => {
+  const wrapper = mount(AppearanceOptions, { attachTo: document.body });
   expect(wrapper.find('label').exists()).toBe(false);
   expect(wrapper.find('#theme').attributes('aria-label')).toBe('Theme: Dark');
   expect(wrapper.find('#language').attributes('aria-label')).toBe('Language: English');
@@ -51,7 +51,7 @@ it('applies the selected theme and language while keeping accessible names on ic
 });
 
 it('keeps the selector and the document in sync with programmatic theme changes', async () => {
-  const wrapper = mount(PageHeader, { attachTo: document.body });
+  const wrapper = mount(AppearanceOptions, { attachTo: document.body });
   setTheme('light');
   await flushPromises();
   expect(wrapper.get('#theme').text()).toBe('Light');
@@ -64,7 +64,7 @@ it('keeps the selector and the document in sync with programmatic theme changes'
 });
 
 it('supports keyboard selection, Escape, focus restoration and outside dismissal', async () => {
-  const wrapper = mount(PageHeader, { attachTo: document.body });
+  const wrapper = mount(AppearanceOptions, { attachTo: document.body });
   const trigger = wrapper.get('#theme');
   await trigger.trigger('keydown', { key: 'ArrowDown' });
   expect(trigger.attributes('aria-expanded')).toBe('true');

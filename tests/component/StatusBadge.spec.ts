@@ -11,6 +11,7 @@ it('names every state of the client with its own look', () => {
     ['synced', 'Synced'],
     ['syncing', 'Syncing'],
     ['paused', 'Sync paused'],
+    ['connecting', 'Connecting to the NAS'],
     ['disconnected', 'Not connected'],
     ['error', 'Sync errors'],
     ['unconfigured', 'No NAS connected'],

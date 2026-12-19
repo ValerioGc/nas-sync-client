@@ -21,14 +21,17 @@ export type ClientError =
   | 'folder_taken'
   | 'not_connected'
   | 'sync_port_unreachable'
+  | 'folder_not_opened'
+  | 'extension_not_changed'
   | 'busy';
 
-export type Status = 'unconfigured' | 'paused' | 'disconnected' | 'syncing' | 'synced' | 'error';
+export type Status =
+  'unconfigured' | 'paused' | 'connecting' | 'disconnected' | 'syncing' | 'synced' | 'error';
 
 export type SyncMode = 'two-way' | 'pc-to-nas' | 'nas-to-pc';
 
 export type SyncState =
-  'synced' | 'syncing' | 'paused' | 'offline' | 'error' | 'revoked' | 'unchosen';
+  'synced' | 'syncing' | 'paused' | 'connecting' | 'offline' | 'error' | 'revoked' | 'unchosen';
 
 export type Locale = 'it' | 'en';
 
@@ -58,8 +61,33 @@ export interface SyncView {
 export interface Preferences {
   notifications: boolean;
   autostart: boolean;
+  startMinimized: boolean;
+  panel: boolean;
   maxSendKbps: number;
   maxRecvKbps: number;
+}
+
+/** State of the GNOME extension, null on other systems. */
+export type PanelState = 'unsupported' | 'inactive' | 'active' | null;
+
+export type UpdateStatus =
+  | 'unavailable'
+  | 'idle'
+  | 'checking'
+  | 'current'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'failed';
+
+export type UpdateAction = 'check' | 'install' | 'restart';
+
+/** Update of the client from its options, with the installed version and the one on offer. */
+export interface UpdateState {
+  status: UpdateStatus;
+  version: string;
+  latest?: string;
+  progress?: number;
 }
 
 export interface Appearance {

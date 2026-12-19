@@ -83,6 +83,52 @@ Then('the sync is listed as synced', async ({ page }) => {
   await expect(row).toContainText('Synced');
 });
 
+When('I click the folder of the computer', async ({ page }) => {
+  await page.getByRole('button', { name: 'Open folder /home/me/Photos' }).click();
+});
+
+Then('the folder of the sync is opened', async ({ page }) => {
+  await expect
+    .poll(() => page.evaluate(() => window.__clientFixture.opened))
+    .toEqual([await page.evaluate(() => window.__clientFixture.snapshot.syncs[0]!.id)]);
+});
+
+When('I turn on the start with the system and the GNOME extension', async ({ page }) => {
+  await page.getByTestId('open_options').click();
+  await expect(page.getByTestId('options_minimized')).toHaveCount(0);
+  await page.getByText('Start with the system').click();
+  await expect(page.getByTestId('options_minimized')).toBeChecked();
+  await page.getByRole('tab', { name: 'GNOME extension' }).click();
+  await expect(page.getByTestId('options_panel')).not.toBeChecked();
+  await page.getByText('Icon in the top bar').click();
+  await expect(page.getByTestId('panel_note')).toContainText('after logging out');
+  await page.getByTestId('options_save').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+Then('the client starts closed and its icon is in the top bar', async ({ page }) => {
+  expect(await page.evaluate(() => window.__clientFixture.snapshot.preferences)).toMatchObject({
+    autostart: true,
+    startMinimized: true,
+    panel: true,
+  });
+});
+
+When('I choose the light theme and Italian in the options', async ({ page }) => {
+  await page.getByTestId('open_options').click();
+  await page.getByRole('button', { name: 'Theme: Dark' }).click();
+  await page.getByRole('menuitemradio', { name: 'Light' }).click();
+  await page.getByRole('button', { name: 'Language: English' }).click();
+  await page.getByRole('menuitemradio', { name: 'Italian' }).click();
+});
+
+Then('the client is light and in Italian', async ({ page }) => {
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('dialog')).toContainText('Opzioni');
+  await page.getByRole('dialog').getByRole('button', { name: 'Chiudi' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 When('I pause the sync', async ({ page }) => {
   await page.getByRole('button', { name: 'Pause Photos' }).click();
 });
@@ -114,6 +160,7 @@ Then('the client asks to check the network connection', async ({ page }) => {
 
 When('I change the address of the NAS in the options', async ({ page }) => {
   await page.getByTestId('open_options').click();
+  await page.getByRole('tab', { name: 'Connection' }).click();
   await page.getByTestId('options_host').fill('nas-studio.local');
   await page.getByTestId('options_move').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -125,6 +172,7 @@ Then('the new address is shown', async ({ page }) => {
 
 When('I disconnect the NAS in the options', async ({ page }) => {
   await page.getByTestId('open_options').click();
+  await page.getByRole('tab', { name: 'Connection' }).click();
   await page.getByTestId('options_disconnect').click();
   await page.getByTestId('confirm_action').click();
 });
@@ -167,6 +215,7 @@ Then('the summary shows the sync paused', async ({ page }) => {
 
 When('I check the connection in the options', async ({ page }) => {
   await page.getByTestId('open_options').click();
+  await page.getByRole('tab', { name: 'Connection' }).click();
   await page.getByTestId('check_connection').click();
 });
 
@@ -204,4 +253,14 @@ Then('the page has not moved', async ({ page }) => {
   await expect(page.getByTestId('tab_history')).toBeInViewport({ ratio: 1 });
   const view = page.getByTestId('main_view');
   expect(await view.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThan(1);
+});
+
+When('I open the updates in the options', async ({ page }) => {
+  await page.getByTestId('open_options').click();
+  await page.getByRole('tab', { name: 'Updates' }).click();
+});
+
+Then('the installed version is shown without an update to install', async ({ page }) => {
+  await expect(page.getByRole('dialog')).toContainText('Installed version');
+  await expect(page.getByTestId('update_action')).toBeDisabled();
 });

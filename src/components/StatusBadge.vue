@@ -21,6 +21,7 @@ const { t } = useI18n();
 const ICONS: Record<Status, string> = {
   unconfigured: offlineIcon,
   paused: pauseIcon,
+  connecting: syncIcon,
   disconnected: offlineIcon,
   syncing: syncIcon,
   synced: checkIcon,
@@ -57,7 +58,8 @@ const icon = computed(() => ICONS[props.status]);
   background: var(--success-soft);
 }
 
-.status_syncing {
+.status_syncing,
+.status_connecting {
   color: var(--accent);
   background: var(--accent-soft);
 
@@ -84,7 +86,8 @@ const icon = computed(() => ICONS[props.status]);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status_syncing .icon {
+  .status_syncing .icon,
+  .status_connecting .icon {
     animation: none;
   }
 }

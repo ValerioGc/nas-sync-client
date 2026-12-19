@@ -23,19 +23,33 @@ use tauri::{
 pub const MAIN: &str = "main";
 pub const MINI: &str = "mini";
 
+/// Argument of the start with the system. The preferences say whether the window stays closed.
 pub const MINIMIZED: &str = "--minimized";
 const REOPEN_AFTER_MS: u64 = 400;
 const MARGIN: f64 = 8.0;
 
 /// State-specific tray icon with a colored status indicator.
 fn icon(status: Status) -> Option<Image<'static>> {
-    let bytes: &[u8] = match status {
-        Status::Synced => include_bytes!("../icons/tray/synced.png"),
-        Status::Syncing => include_bytes!("../icons/tray/syncing.png"),
-        Status::Paused | Status::Unconfigured => include_bytes!("../icons/tray/paused.png"),
-        Status::Disconnected | Status::Error => include_bytes!("../icons/tray/offline.png"),
-    };
+    let name = icon_name(status);
+    let (_, bytes) = ICONS.iter().find(|(icon, _)| *icon == name)?;
     Image::from_bytes(bytes).ok().map(Image::to_owned)
+}
+
+/// The icons of the client with its state, by name.
+pub const ICONS: [(&str, &[u8]); 4] = [
+    ("synced", include_bytes!("../icons/tray/synced.png")),
+    ("syncing", include_bytes!("../icons/tray/syncing.png")),
+    ("paused", include_bytes!("../icons/tray/paused.png")),
+    ("offline", include_bytes!("../icons/tray/offline.png")),
+];
+
+pub fn icon_name(status: Status) -> &'static str {
+    match status {
+        Status::Synced => "synced",
+        Status::Syncing | Status::Connecting => "syncing",
+        Status::Paused | Status::Unconfigured => "paused",
+        Status::Disconnected | Status::Error => "offline",
+    }
 }
 
 /// Tray icon, mutable menu entries, and last displayed state.

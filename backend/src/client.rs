@@ -5,6 +5,7 @@ use crate::{
     engine::{folder_kind, Engine, Folder, FolderStatus},
     error::ClientError,
     history::{self, Direction, Entry, History},
+    known::Known,
     log::Log,
     nas::{self, Choice, Endpoint, Gateway, NewSync, Probe, RemoteSync, SyncChange},
     secret::Secrets,
@@ -29,6 +30,10 @@ const ENGINE_WAIT: Duration = Duration::from_secs(20);
 /// Wait for the engine to link to a NAS whose sync port answers.
 const LINK_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
 
+/// Time the first link with the NAS may take. The NAS opens its sync port only once a sync exists,
+/// and the engine tries again at its own intervals.
+const CONNECT_WAIT: Duration = Duration::from_secs(60);
+
 /// Unreachable duration before an offline notification is shown.
 pub const UNREACHABLE_NOTICE: Duration = Duration::from_secs(300);
 
@@ -40,10 +45,19 @@ const HISTORY_SHOWN: usize = 200;
 pub enum Status {
     Unconfigured,
     Paused,
+    Connecting,
     Disconnected,
     Syncing,
     Synced,
     Error,
+}
+
+/// The link of the engine with the NAS, which carries the files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exchange {
+    Connected,
+    Connecting,
+    Disconnected,
 }
 
 /// Window-visible connection metadata excluding certificates and private keys.
@@ -67,7 +81,7 @@ pub struct SyncView {
     pub nas_label: String,
     pub pc_path: String,
     pub mode: String,
-    /// `synced`, `syncing`, `paused`, `offline`, `error` or `revoked`.
+    /// `synced`, `syncing`, `paused`, `connecting`, `offline`, `error`, `revoked` or `unchosen`.
     pub state: String,
     pub progress: Option<f64>,
     pub last_sync: Option<String>,
@@ -97,6 +111,8 @@ struct Inner {
     unreachable_since: Option<Instant>,
     refreshed: Option<Instant>,
     connected: bool,
+    /// Since when the engine is without the NAS, while some sync is active.
+    disconnected_since: Option<Instant>,
     local: HashMap<String, FolderStatus>,
     /// Addresses of the sync port of the NAS given to the engine.
     addresses: Vec<String>,
@@ -106,12 +122,36 @@ struct Inner {
     applied: Option<(Vec<Folder>, Vec<String>)>,
 }
 
+impl Inner {
+    fn exchange(&self) -> Exchange {
+        if self.connected {
+            Exchange::Connected
+        } else if self
+            .disconnected_since
+            .is_none_or(|since| since.elapsed() < CONNECT_WAIT)
+        {
+            Exchange::Connecting
+        } else {
+            Exchange::Disconnected
+        }
+    }
+
+    /// Whether a sync has to exchange files now.
+    fn active(&self) -> bool {
+        !self.settings.paused
+            && self.syncs.iter().any(|sync| {
+                !sync.revoked && !sync.paused && chosen_here(self.settings.chosen.as_ref(), sync)
+            })
+    }
+}
+
 pub struct Client {
     directory: PathBuf,
     secrets: Arc<dyn Secrets>,
     pub engine: Option<Engine>,
     inner: Mutex<Inner>,
     history: std::sync::Mutex<History>,
+    known: std::sync::Mutex<Known>,
     pub log: Log,
     /// Woken when something asks the state to be read again at once.
     pub changed: Notify,
@@ -184,7 +224,7 @@ pub fn nas_label(path: &str, volumes: &[Choice]) -> String {
 pub fn view_of(
     sync: &RemoteSync,
     local: Option<&FolderStatus>,
-    connected: bool,
+    exchange: Exchange,
     paused: bool,
     volumes: &[Choice],
     chosen: bool,
@@ -203,7 +243,9 @@ pub fn view_of(
         ("paused", None)
     } else if local.is_some_and(|status| !status.error.is_empty() || status.state == "error") {
         ("error", None)
-    } else if !connected {
+    } else if exchange == Exchange::Connecting {
+        ("connecting", None)
+    } else if exchange == Exchange::Disconnected {
         ("offline", None)
     } else if let Some(status) = local.filter(|status| busy(status)) {
         let progress = (status.global_bytes > 0).then(|| {
@@ -236,7 +278,7 @@ pub fn overall(
     settings: &Settings,
     engine_running: bool,
     problem: Option<ClientError>,
-    connected: bool,
+    exchange: Exchange,
     syncs: &[SyncView],
 ) -> (Status, Option<ClientError>) {
     if settings.link.is_none() {
@@ -251,16 +293,23 @@ pub fn overall(
     if let Some(problem) = problem {
         return (Status::Disconnected, Some(problem));
     }
+    let is = |state: &str| syncs.iter().any(|sync| sync.state == state);
     let active = syncs
         .iter()
-        .any(|sync| !matches!(sync.state.as_str(), "revoked" | "unchosen"));
-    if active && !connected {
+        .any(|sync| !matches!(sync.state.as_str(), "revoked" | "unchosen" | "paused"));
+    if active && exchange == Exchange::Connecting {
+        return (Status::Connecting, None);
+    }
+    if active && exchange == Exchange::Disconnected {
         return (Status::Disconnected, Some(ClientError::NotConnected));
     }
-    if syncs.iter().any(|sync| sync.state == "syncing") {
+    if !active && is("paused") {
+        return (Status::Paused, None);
+    }
+    if is("syncing") {
         return (Status::Syncing, None);
     }
-    if syncs.iter().any(|sync| sync.state == "error") {
+    if is("error") {
         return (Status::Error, None);
     }
     (Status::Synced, None)
@@ -291,6 +340,7 @@ impl Client {
         };
         Self {
             log,
+            known: std::sync::Mutex::new(Known::new(directory.join("files"))),
             directory,
             secrets,
             engine,
@@ -349,6 +399,7 @@ impl Client {
     pub async fn snapshot(&self) -> Snapshot {
         let inner = self.inner.lock().await;
         let paused = inner.settings.paused;
+        let exchange = inner.exchange();
         let syncs: Vec<SyncView> = inner
             .syncs
             .iter()
@@ -356,7 +407,7 @@ impl Client {
                 view_of(
                     sync,
                     inner.local.get(&sync.id),
-                    inner.connected,
+                    exchange,
                     paused,
                     &inner.volumes,
                     chosen_here(inner.settings.chosen.as_ref(), sync),
@@ -364,13 +415,7 @@ impl Client {
             })
             .collect();
         let running = self.engine.as_ref().is_some_and(Engine::is_running);
-        let (status, problem) = overall(
-            &inner.settings,
-            running,
-            inner.problem,
-            inner.connected,
-            &syncs,
-        );
+        let (status, problem) = overall(&inner.settings, running, inner.problem, exchange, &syncs);
         let problem = match problem {
             Some(ClientError::NotConnected) if inner.dial_error.is_some() => {
                 Some(ClientError::SyncPortUnreachable)
@@ -627,7 +672,14 @@ impl Client {
         let gateway = Self::gateway(&*self.inner.lock().await)?;
         let created = gateway.create(&sync).await?;
         self.choose(&created.id, Some(&created.pc_path)).await?;
-        self.inner.lock().await.syncs.push(created);
+        {
+            // A new sync starts without files, and everything its first scan finds is new.
+            let mut inner = self.inner.lock().await;
+            if let Ok(mut known) = self.known.lock() {
+                known.learn(&created.id, []);
+            }
+            inner.syncs.push(created);
+        }
         self.after_change().await
     }
 
@@ -666,6 +718,17 @@ impl Client {
         self.choose(id, None).await?;
         self.inner.lock().await.syncs.retain(|sync| sync.id != id);
         self.after_change().await
+    }
+
+    /// The folder of this computer chosen for a sync.
+    pub async fn local_folder(&self, id: &str) -> Result<PathBuf, ClientError> {
+        let inner = self.inner.lock().await;
+        inner
+            .syncs
+            .iter()
+            .find(|sync| sync.id == id && chosen_here(inner.settings.chosen.as_ref(), sync))
+            .map(|sync| PathBuf::from(&sync.pc_path))
+            .ok_or(ClientError::InvalidSync)
     }
 
     /// Stops or starts every sync of this computer.
@@ -806,6 +869,9 @@ impl Client {
         let folders: Vec<String> = desired.iter().map(|folder| folder.id.clone()).collect();
         if let Ok(mut history) = self.history.lock() {
             history.retain_folders(&folders);
+        }
+        if let Ok(mut known) = self.known.lock() {
+            known.retain_folders(&folders);
         }
         self.log.changed(
             "configuration",
@@ -1030,6 +1096,11 @@ impl Client {
         }
         let mut inner = self.inner.lock().await;
         inner.connected = connected;
+        if connected || !inner.active() {
+            inner.disconnected_since = None;
+        } else {
+            inner.disconnected_since.get_or_insert_with(Instant::now);
+        }
         inner.dial_error = dial_error;
         inner.local = local;
     }
@@ -1051,6 +1122,29 @@ impl Client {
         }
     }
 
+    /// Reads the files of the folders whose files are not known, like those synced before the
+    /// client kept them.
+    async fn learn_files(&self, engine: &Engine) {
+        let folders: Vec<String> = self
+            .inner
+            .lock()
+            .await
+            .syncs
+            .iter()
+            .filter(|sync| !sync.revoked)
+            .map(|sync| sync.id.clone())
+            .collect();
+        for folder in folders {
+            if self.known.lock().is_ok_and(|mut known| !known.has(&folder)) {
+                if let Ok(files) = engine.files(&folder).await {
+                    if let Ok(mut known) = self.known.lock() {
+                        known.learn(&folder, files.iter().map(String::as_str));
+                    }
+                }
+            }
+        }
+    }
+
     /// The entries of the history in the events of the engine after `since`.
     pub async fn follow_events(&self, since: u64) -> Result<(u64, Vec<Entry>), String> {
         let engine = self
@@ -1058,6 +1152,7 @@ impl Client {
             .as_ref()
             .filter(|engine| engine.is_running())
             .ok_or("the engine is not running")?;
+        self.learn_files(engine).await;
         let events = engine.events(since).await?;
         let last = events
             .iter()
@@ -1074,9 +1169,20 @@ impl Client {
             .filter(|sync| sync.mode == "nas-to-pc")
             .map(|sync| sync.id.clone())
             .collect();
-        let entries = events
-            .iter()
-            .filter_map(history::entry_of)
+        let mut entries: Vec<Entry> = events.iter().filter_map(history::entry_of).collect();
+        if let Ok(mut known) = self.known.lock() {
+            for entry in &mut entries {
+                known.label(entry);
+            }
+            // The engine keeps a limited number of events, and the changes of the lost ones are
+            // read again from its folders.
+            let first = events.iter().filter_map(|event| event["id"].as_u64()).min();
+            if first.is_some_and(|first| first > since + 1) {
+                known.retain_folders(&[]);
+            }
+        }
+        let entries = entries
+            .into_iter()
             .filter(|entry| {
                 entry.direction == Direction::Download || !receiving.contains(&entry.folder)
             })

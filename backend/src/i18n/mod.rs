@@ -14,6 +14,27 @@ pub struct TrayLabels {
     pub status: fn(Status) -> &'static str,
 }
 
+/// Texts of the GNOME extension beyond those of the tray.
+#[cfg(target_os = "linux")]
+pub struct PanelLabels {
+    pub menu: &'static str,
+    pub file: &'static str,
+    pub folder: &'static str,
+    pub action: &'static str,
+    pub time: &'static str,
+    pub empty: &'static str,
+    pub actions: fn(&str) -> &'static str,
+}
+
+#[cfg(target_os = "linux")]
+pub fn panel_labels(locale: &str) -> &'static PanelLabels {
+    if locale == "en" {
+        &en::PANEL
+    } else {
+        &it::PANEL
+    }
+}
+
 pub struct NoticeLabels {
     pub conflict: &'static str,
     pub failed: &'static str,

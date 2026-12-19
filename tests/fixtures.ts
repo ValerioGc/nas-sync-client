@@ -49,7 +49,14 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     link: { name: 'Studio PC', host: '192.168.1.15', port: 443, fingerprint: 'ab'.repeat(32) },
     paused: false,
     syncs: [sync()],
-    preferences: { notifications: true, autostart: false, maxSendKbps: 0, maxRecvKbps: 0 },
+    preferences: {
+      notifications: true,
+      autostart: false,
+      startMinimized: true,
+      panel: false,
+      maxSendKbps: 0,
+      maxRecvKbps: 0,
+    },
     appearance: { locale: 'en', theme: 'dark' },
     ...overrides,
   };

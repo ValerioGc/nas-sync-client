@@ -30,6 +30,8 @@ Credential Manager on Windows, the Secret Service on Linux). The frontend adds n
 | `backend/src/nas.rs`, `tls.rs`         | Gateway exchanges and trust in the NAS authority.                     |
 | `backend/src/engine.rs`                | Syncthing as a supervised child process and its API.                  |
 | `backend/src/tray.rs`, `notices.rs`    | Tray icon, menu, summary placement and notifications.                 |
+| `backend/src/panel.rs`, `gnome.rs`     | Socket of the GNOME extension and its installation, on Linux only.    |
+| `backend/gnome/`                       | The GNOME extension, included in the binary.                          |
 | `backend/src/settings.rs`, `secret.rs` | `client.json` and the private key in the protected storage.           |
 | `backend/src/check.rs`, `log.rs`       | Step-by-step check of the link, name lookup, and `client.log`.        |
 | `backend/src/discovery.rs`             | The discovery of NAS Finder, without a saved list.                    |
@@ -47,7 +49,10 @@ Credential Manager on Windows, the Secret Service on Linux). The frontend adds n
 | `check_connection`                                 | Address, gateway, pairing, engine, sync port and link, one by one.   |
 | `nas_folders`, `pick_folder`                       | Folders of the NAS disks; folder dialog of the system.               |
 | `create_sync`, `update_sync`, `remove_sync`        | Syncs of this computer, through the NAS.                             |
+| `open_sync_folder`                                 | Opens the computer folder of a sync, named by its identity.          |
 | `set_paused`, `save_preferences`, `set_appearance` | Pause of every sync, options, language and theme.                    |
+| `panel_state`                                      | Whether the GNOME extension can be used and is connected.            |
+| `update_state`                                     | The installed version and whether the client can update itself.      |
 | `open_main`, `hide_mini`, `quit_app`               | Windows and exit, from the summary.                                  |
 
 The main window may call every command but `hide_mini`; the summary only the state, the history,
@@ -112,11 +117,18 @@ taken as chosen. `forbidden()` refuses the top of a disk, the home folder whole,
 system and those of the application. Each folder keeps for 30 days in `.stversions` what the NAS
 deleted or replaced (versioning `trashcan`).
 
+The engine creates `.stfolder` in every synced folder, `.stignore` where there are exclusions and
+`.stversions` with the first replaced file. The leading dot hides them on Linux, where a file manager
+set to show hidden files still lists them, and on Windows the engine gives them the hidden attribute.
+The names stay those of Syncthing, because a folder that loses its marker stops syncing.
+
 The bundled engine is a static program and resolves names such as `nas.local` to the loopback. The
 client resolves the host with the system resolver and gives the engine the resulting addresses, again
 at each reading of the syncs, so a new address of the NAS is followed. The engine tries the NAS
 every 10 seconds. `lastDialStatus` of the engine says why it failed, and the client reports
-`sync_port_unreachable` when the gateway answers and the sync port does not.
+`sync_port_unreachable` when the gateway answers and the sync port does not. The NAS opens that port
+only once a sync is active, so for the first 60 seconds without the link the state is `connecting`
+and no problem is reported.
 
 `client.log`, beside `client.json`, records the changes of state with the reason given by the
 engine, the configuration given to it, the failed commands and each step of `check_connection`.
@@ -126,6 +138,40 @@ The history follows `LocalChangeDetected`, `RemoteChangeDetected` and failed `It
 events, at most 300 entries in `history.json`. A change of the computer is recorded when it is found
 and stays marked as waiting until the engine reports that the NAS has the whole folder. The local
 changes of a `nas-to-pc` sync are left out because they are never sent.
+
+The engine reports every written file as `modified`. `known.rs` keeps in `files/`, beside
+`client.json`, the hashes of the paths each folder already has, and an entry is `added` when its
+path is not among them. A sync created here starts without files. For the syncs older than these
+files, and after a gap in the events, the paths are read from the engine (`/rest/db/browse`). The
+entries already in the history keep the action they were recorded with.
+
+`opener.rs` opens a folder with `xdg-open` or `explorer`. An AppImage changes `LD_LIBRARY_PATH` and
+other variables for its own libraries, and the program is started with those of the system.
+
+## GNOME extension
+
+`gnome.rs` writes the files of `backend/gnome/` in `~/.local/share/gnome-shell/extensions` and adds the
+extension to `enabled-extensions` of `org.gnome.shell` with `gsettings`. A list it cannot read
+exactly is never written back. At each start the files are brought to the version of the client,
+and the shell loads them at the next login. An extension turned off in the settings of GNOME stays
+off.
+
+While the option is on, `panel.rs` listens on `nas-sync-client.sock` in the runtime folder of the
+user. The client sends one line of JSON at each change, with every text already in its language. The
+extension answers with `open`, `pause`, `resume` or `quit`. It keeps no settings, polls nothing, and
+shows its icon only while it is connected. The start with the system passes `--minimized`, and the
+window stays closed only if the preferences ask for it.
+
+`npm run test:gnome` uses the extension with a real pointer in a GNOME Shell without a screen, with
+folders, settings and bus of its own. It needs `gnome-shell` and `dbus-run-session`. With
+`NAS_SYNC_TEST_OUTPUT` set to a folder it keeps the screenshots there. Only GNOME 48 was tried.
+
+## Updates from the options
+
+The tab **Updates** is drawn by `UpdateOptions.vue` from an `UpdateState` and covers the search, the
+download, the restart and a failure. `update_state` gives the installed version and the status
+`unavailable`, which keeps the button disabled. The update itself needs the Tauri updater plugin, a
+signing key for the releases and the address of the published versions, none of which is present.
 
 ## Verification
 
@@ -137,6 +183,7 @@ npm run test:coverage
 npm run test:e2e
 npm run test:build
 npm run release:test:unit
+npm run test:gnome
 cargo fmt --manifest-path backend/Cargo.toml --check
 cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path backend/Cargo.toml

@@ -24,6 +24,7 @@ fn every_state_has_its_icon_and_label_in_both_languages() {
     for status in [
         Status::Unconfigured,
         Status::Paused,
+        Status::Connecting,
         Status::Disconnected,
         Status::Syncing,
         Status::Synced,
