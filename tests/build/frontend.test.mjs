@@ -24,6 +24,15 @@ test('desktop bundle includes the native transport, the window controls and the 
   assert.ok(javascript.includes('set_paused'));
 });
 
+test('the styles keep the rounded corners of the window', () => {
+  const styles = readdirSync('dist/tauri/assets')
+    .filter((name) => name.endsWith('.css'))
+    .map((name) => readFileSync(join('dist/tauri/assets', name), 'utf8'))
+    .join('\n');
+  assert.match(styles, /:root\[data-rounded\]\{[^}]*--window-radius:16px/);
+  assert.match(styles, /border-radius:var\(--window-radius\)/);
+});
+
 test('production output excludes test helpers and selectors', () => {
   assert.ok(!modules.some((id) => id.startsWith('tests/')));
   assert.ok(!javascript.includes('data-testid'));

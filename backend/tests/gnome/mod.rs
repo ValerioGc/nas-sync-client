@@ -74,10 +74,11 @@ fn a_list_that_is_not_understood_is_left_as_it_is() {
 
 #[test]
 fn only_the_versions_of_the_shell_it_names_are_supported() {
-    assert!(known_version("GNOME Shell 48.7\n"));
-    assert!(known_version("GNOME Shell 45.rc"));
-    assert!(!known_version("GNOME Shell 44.1"));
-    assert!(!known_version("unknown"));
+    assert_eq!(major("GNOME Shell 48.7\n"), Some(TRIED));
+    assert_eq!(major("GNOME Shell 45.rc"), Some(45));
+    assert_eq!(major("unknown"), None);
+    assert!(known(TRIED) && known(45));
+    assert!(!known(44));
     let metadata: serde_json::Value = serde_json::from_str(FILES[0].1).unwrap();
     assert_eq!(metadata["uuid"], UUID);
 }

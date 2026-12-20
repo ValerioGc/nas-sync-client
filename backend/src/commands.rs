@@ -174,7 +174,7 @@ pub async fn save_preferences(
 ) -> Answer<()> {
     exclusive(&state, "save_preferences", async {
         #[cfg(target_os = "linux")]
-        if state.client.settings().await.panel != preferences.panel {
+        if state.client.settings().await.preferences().panel != preferences.panel {
             change_panel(&app, &state.client, preferences.panel).await?;
         }
         state.client.save_preferences(preferences).await
@@ -214,6 +214,38 @@ async fn change_panel(app: &AppHandle, client: &Client, enabled: bool) -> Answer
         panel.stop();
     }
     changed
+}
+
+/// Installs the GNOME extension at the first start of the client, unless the choice was already made.
+/// After a failure the next start tries again. Returns whether the extension was installed now.
+#[cfg(target_os = "linux")]
+pub async fn adopt_panel(app: &AppHandle) -> bool {
+    let state = app.state::<AppState>();
+    let _guard = state.operation.lock().await;
+    let client = &state.client;
+    if client.settings().await.panel.is_some()
+        || !tauri::async_runtime::spawn_blocking(gnome::installed_by_default)
+            .await
+            .unwrap_or(false)
+    {
+        return false;
+    }
+    let adopted = match change_panel(app, client, true).await {
+        Ok(()) => {
+            let preferences = Preferences {
+                panel: true,
+                ..client.settings().await.preferences()
+            };
+            client.save_preferences(preferences).await
+        }
+        Err(error) => Err(error),
+    };
+    if let Err(error) = &adopted {
+        client
+            .log
+            .write(&format!("GNOME extension not installed: {error:?}"));
+    }
+    adopted.is_ok()
 }
 
 /// Gives the GNOME extension the state and the latest files.

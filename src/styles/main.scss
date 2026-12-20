@@ -27,6 +27,8 @@ body,
 
 #app {
   @extend %stack;
+  border: var(--window-border);
+  border-radius: var(--window-radius);
 }
 
 button,

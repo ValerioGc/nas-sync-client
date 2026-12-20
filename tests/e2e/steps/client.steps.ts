@@ -1,10 +1,10 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from '../fixtures/desktop';
 
 const { Given, When, Then } = createBdd(test);
 
-const connected = (page: import('@playwright/test').Page) =>
+const connected = (page: Page) =>
   page.addInitScript(() => {
     window.__clientFixture.snapshot.link = {
       name: 'studio-pc',
@@ -72,6 +72,9 @@ When('I create a sync of my Photos folder with the NAS', async ({ page }) => {
   await dialog.getByTestId('nas_folder').click();
   await dialog.getByTestId('nas_folder').click();
   await expect(dialog.getByTestId('nas_selected')).toHaveText('Data / Photos');
+  await expect(dialog.getByRole('radio', { name: 'Two-way' })).toBeChecked();
+  await dialog.getByText('Computer to NAS').click();
+  await expect(dialog.getByRole('radio', { name: 'Computer to NAS' })).toBeChecked();
   await dialog.getByTestId('rule_save').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -80,6 +83,7 @@ Then('the sync is listed as synced', async ({ page }) => {
   const row = page.getByTestId('sync_row');
   await expect(row).toContainText('/home/me/Photos');
   await expect(row).toContainText('Data/Photos');
+  await expect(row).toContainText('Computer to NAS');
   await expect(row).toContainText('Synced');
 });
 
@@ -263,4 +267,19 @@ When('I open the updates in the options', async ({ page }) => {
 Then('the installed version is shown without an update to install', async ({ page }) => {
   await expect(page.getByRole('dialog')).toContainText('Installed version');
   await expect(page.getByTestId('update_action')).toBeDisabled();
+});
+
+const corners = (page: Page) =>
+  page.locator('#app').evaluate((node) => getComputedStyle(node).borderTopLeftRadius);
+
+Then('the corners of the window are rounded', async ({ page }) => {
+  await expect.poll(() => corners(page)).toBe('16px');
+});
+
+Then('the corners of the window are square', async ({ page }) => {
+  await expect.poll(() => corners(page)).toBe('0px');
+});
+
+When('I maximize the window', async ({ page }) => {
+  await page.getByTestId('titlebar').getByRole('button', { name: 'Maximize' }).click();
 });

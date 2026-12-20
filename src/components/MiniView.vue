@@ -85,6 +85,10 @@ async function select(id: string) {
   background: var(--surface);
 }
 
+:root[data-rounded] .mini {
+  border: 0;
+}
+
 .mini_header {
   @extend %fx_base;
   gap: $space_3;

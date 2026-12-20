@@ -52,3 +52,10 @@ fn an_unreachable_nas_is_told_in_the_language_of_the_client() {
     assert_eq!(unreachable("it").title, "NAS non raggiungibile");
     assert_eq!(unreachable("en").title, "NAS unreachable");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_new_icon_in_the_top_bar_is_announced_for_the_next_login() {
+    assert!(panel_at_login("it").body.contains("prossimo accesso"));
+    assert_eq!(panel_at_login("en").title, "Icon in the top bar installed");
+}

@@ -116,6 +116,8 @@ export const openMain = () => command<void>('open_main');
 
 export const hideMini = () => command<void>('hide_mini');
 
+export const isWindowRounded = () => command<boolean>('window_rounded');
+
 export const quitApp = () => command<void>('quit_app');
 
 export function formatFingerprint(fingerprint: string) {

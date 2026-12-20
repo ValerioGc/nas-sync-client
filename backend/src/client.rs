@@ -731,6 +731,26 @@ impl Client {
             .ok_or(ClientError::InvalidSync)
     }
 
+    /// The folders of this computer in sync, paused ones included. Nothing while the NAS has not
+    /// said which they are.
+    #[cfg(target_os = "linux")]
+    pub async fn synced_folders(&self) -> Option<Vec<PathBuf>> {
+        let inner = self.inner.lock().await;
+        if inner.settings.link.is_none() {
+            return Some(Vec::new());
+        }
+        let known = inner.refreshed.is_some() && inner.problem.is_none();
+        known.then(|| {
+            inner
+                .syncs
+                .iter()
+                .filter(|sync| !sync.revoked)
+                .filter(|sync| chosen_here(inner.settings.chosen.as_ref(), sync))
+                .map(|sync| PathBuf::from(&sync.pc_path))
+                .collect()
+        })
+    }
+
     /// Stops or starts every sync of this computer.
     pub async fn set_paused(&self, paused: bool) -> Result<(), ClientError> {
         let mut inner = self.inner.lock().await;

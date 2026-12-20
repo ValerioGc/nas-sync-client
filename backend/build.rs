@@ -28,6 +28,7 @@ fn main() {
             "toggle_maximize_window",
             "close_window",
             "start_window_dragging",
+            "window_rounded",
         ]));
     tauri_build::try_build(attributes).expect("failed to build Tauri permissions");
 }

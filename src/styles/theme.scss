@@ -1,5 +1,7 @@
 :root {
   color-scheme: dark;
+  --window-radius: 0;
+  --window-border: 0 solid transparent;
   --theme-background: #13171d;
   --theme-foreground: #e9edf4;
   --surface: #1c222b;
@@ -50,7 +52,16 @@
   --warning-soft: #86550a12;
 }
 
+:root[data-rounded] {
+  --window-radius: #{$window_radius};
+  --window-border: #{$border_width} solid var(--border);
+}
+
 body {
-  background: var(--theme-background);
   color: var(--theme-foreground);
+}
+
+:root:not([data-rounded]) body,
+#app {
+  background: var(--theme-background);
 }

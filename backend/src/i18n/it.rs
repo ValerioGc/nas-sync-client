@@ -29,6 +29,8 @@ pub(super) const PANEL: PanelLabels = PanelLabels {
     time: "Data",
     empty: "Nessun file aggiornato",
     actions,
+    installed: "Icona nella barra superiore installata",
+    at_login: "Visibile dal prossimo accesso alla sessione",
 };
 
 #[cfg(target_os = "linux")]

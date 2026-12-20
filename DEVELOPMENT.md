@@ -32,6 +32,7 @@ Credential Manager on Windows, the Secret Service on Linux). The frontend adds n
 | `backend/src/tray.rs`, `notices.rs`    | Tray icon, menu, summary placement and notifications.                 |
 | `backend/src/panel.rs`, `gnome.rs`     | Socket of the GNOME extension and its installation, on Linux only.    |
 | `backend/gnome/`                       | The GNOME extension, included in the binary.                          |
+| `backend/src/emblem.rs`                | Badge on the icon of the folders in sync, on Linux only.              |
 | `backend/src/settings.rs`, `secret.rs` | `client.json` and the private key in the protected storage.           |
 | `backend/src/check.rs`, `log.rs`       | Step-by-step check of the link, name lookup, and `client.log`.        |
 | `backend/src/discovery.rs`             | The discovery of NAS Finder, without a saved list.                    |
@@ -54,6 +55,7 @@ Credential Manager on Windows, the Secret Service on Linux). The frontend adds n
 | `panel_state`                                      | Whether the GNOME extension can be used and is connected.            |
 | `update_state`                                     | The installed version and whether the client can update itself.      |
 | `open_main`, `hide_mini`, `quit_app`               | Windows and exit, from the summary.                                  |
+| `window_rounded`                                   | Whether the interface draws rounded corners on the window.           |
 
 The main window may call every command but `hide_mini`; the summary only the state, the history,
 the pause and the window commands (`backend/capabilities/`). Errors cross IPC as codes the
@@ -148,6 +150,28 @@ entries already in the history keep the action they were recorded with.
 `opener.rs` opens a folder with `xdg-open` or `explorer`. An AppImage changes `LD_LIBRARY_PATH` and
 other variables for its own libraries, and the program is started with those of the system.
 
+## Badge of the folders in sync
+
+`emblem.rs` sets `metadata::custom-icon` on each folder with `gio set`. GNOME keeps that attribute for
+the user, outside the folder, so nothing more is synced. The icon is an SVG in `folder-icons`, in the
+data folder of the application, made of the largest folder icon of the theme and the badge. The name of
+the file comes from its content, because the file manager keeps an icon it has already read. The
+emblems of GNOME Files are not used, since it draws them beside the icon.
+
+The folders are marked at the start of the client and when their list changes, never while the NAS has
+not answered. `marked.json`, beside `client.json`, lists them, so a folder that leaves the list gets its
+icon back even after a restart. An icon that is not in `folder-icons` belongs to the user and is left as
+it is. After each change the permissions of the folder are written again with the same value, because an
+open window of GNOME Files reads the attributes only when the folder reports a change.
+
+## Window corners
+
+`titlebar.rs` creates the windows of `tauri.conf.json`, which have `create` off, so that only on Linux
+they are transparent. `windowShape.ts` asks `window_rounded` at the start and after each change of
+size, and sets `data-rounded` on the root element. `theme.scss` then draws a border and a radius of
+`$window_radius` on `#app`. A window that is maximized or fills the screen keeps square corners, and
+on Windows the system rounds them by itself.
+
 ## GNOME extension
 
 `gnome.rs` writes the files of `backend/gnome/` in `~/.local/share/gnome-shell/extensions` and adds the
@@ -155,6 +179,12 @@ extension to `enabled-extensions` of `org.gnome.shell` with `gsettings`. A list 
 exactly is never written back. At each start the files are brought to the version of the client,
 and the shell loads them at the next login. An extension turned off in the settings of GNOME stays
 off.
+
+`topBar` in `client.json` is empty until the choice is made. While it is empty, each start on the
+GNOME named by `TRIED` in `gnome.rs` runs `adopt_panel`, which turns the extension on and saves the
+choice. A failure leaves it empty, so the next start tries again. On the other versions only the
+option turns it on. If the shell has not connected a few seconds later, a notification names the next
+login.
 
 While the option is on, `panel.rs` listens on `nas-sync-client.sock` in the runtime folder of the
 user. The client sends one line of JSON at each change, with every text already in its language. The

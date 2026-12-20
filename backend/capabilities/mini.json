@@ -11,6 +11,7 @@
     "allow-set-paused",
     "allow-open-main",
     "allow-hide-mini",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-window-rounded"
   ]
 }

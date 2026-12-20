@@ -33,8 +33,10 @@ pub struct Settings {
     pub autostart: bool,
     /// Whether the start with the system leaves the window closed.
     pub start_minimized: bool,
-    /// Whether the GNOME extension shows the client in the top bar.
-    pub panel: bool,
+    /// Whether the GNOME extension shows the client in the top bar, or nothing until it is decided.
+    /// The key `panel` of the earlier versions held the old default, so it is not read.
+    #[serde(rename = "topBar")]
+    pub panel: Option<bool>,
     /// Bandwidth limits in KiB/s, 0 for none.
     pub max_send_kbps: u32,
     pub max_recv_kbps: u32,
@@ -77,7 +79,7 @@ impl Default for Settings {
             notifications: true,
             autostart: false,
             start_minimized: true,
-            panel: false,
+            panel: None,
             max_send_kbps: 0,
             max_recv_kbps: 0,
             appearance: Appearance::default(),
@@ -107,7 +109,7 @@ impl Settings {
             notifications: self.notifications,
             autostart: self.autostart,
             start_minimized: self.start_minimized,
-            panel: self.panel,
+            panel: self.panel.unwrap_or(false),
             max_send_kbps: self.max_send_kbps,
             max_recv_kbps: self.max_recv_kbps,
         }
@@ -120,7 +122,9 @@ impl Settings {
         self.notifications = preferences.notifications;
         self.autostart = preferences.autostart;
         self.start_minimized = preferences.start_minimized;
-        self.panel = preferences.panel;
+        if self.panel.is_some() || preferences.panel {
+            self.panel = Some(preferences.panel);
+        }
         self.max_send_kbps = preferences.max_send_kbps;
         self.max_recv_kbps = preferences.max_recv_kbps;
         Ok(())

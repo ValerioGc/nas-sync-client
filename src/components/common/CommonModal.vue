@@ -66,6 +66,7 @@ dialog {
   color: var(--theme-foreground);
 
   &::backdrop {
+    border-radius: var(--window-radius);
     background: var(--modal-backdrop);
     backdrop-filter: blur(4px);
   }

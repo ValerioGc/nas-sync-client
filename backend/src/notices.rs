@@ -47,6 +47,16 @@ pub fn unreachable(locale: &str) -> Notice {
     }
 }
 
+/// The notification of a GNOME extension that the shell finds at the next login.
+#[cfg(target_os = "linux")]
+pub fn panel_at_login(locale: &str) -> Notice {
+    let labels = i18n::panel_labels(locale);
+    Notice {
+        title: labels.installed,
+        body: labels.at_login.to_owned(),
+    }
+}
+
 #[cfg(test)]
 #[path = "../tests/notices/mod.rs"]
 mod tests;

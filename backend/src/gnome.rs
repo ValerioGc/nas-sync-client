@@ -14,6 +14,9 @@ const ENABLED: &str = "enabled-extensions";
 const DISABLED: &str = "disabled-extensions";
 const TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The GNOME the extension was tried on. On the others it waits for the choice of the user.
+const TRIED: u32 = 48;
+
 const FILES: [(&str, &str); 3] = [
     ("metadata.json", include_str!("../gnome/metadata.json")),
     ("extension.js", include_str!("../gnome/extension.js")),
@@ -59,25 +62,37 @@ fn run(program: &Path, arguments: &[&str]) -> Option<String> {
     String::from_utf8(system_command::output(&mut command, TIMEOUT)?).ok()
 }
 
-/// Whether `version`, the answer of `gnome-shell --version`, is one the extension names.
-fn known_version(version: &str) -> bool {
-    let major = version
-        .split_whitespace()
-        .find_map(|word| word.split('.').next()?.parse::<u32>().ok());
+/// The major version in `text`, the answer of `gnome-shell --version`.
+fn major(text: &str) -> Option<u32> {
+    text.split_whitespace()
+        .find_map(|word| word.split('.').next()?.parse().ok())
+}
+
+/// Whether the extension names `version` among those it works with.
+fn known(version: u32) -> bool {
     let metadata: serde_json::Value = serde_json::from_str(FILES[0].1).unwrap_or_default();
-    major.is_some_and(|major| {
-        metadata["shell-version"]
-            .as_array()
-            .is_some_and(|versions| versions.contains(&major.to_string().into()))
-    })
+    metadata["shell-version"]
+        .as_array()
+        .is_some_and(|versions| versions.contains(&version.to_string().into()))
+}
+
+/// The version of the desktop in use, when it is GNOME.
+fn version() -> Option<u32> {
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|desktop| desktop.split(':').any(|name| name == "GNOME"))
+        .then(|| run(Path::new("gnome-shell"), &["--version"]))
+        .flatten()
+        .and_then(|text| major(&text))
 }
 
 /// Whether the desktop in use is a GNOME the extension works with.
 pub fn supported() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP")
-        .is_ok_and(|desktop| desktop.split(':').any(|name| name == "GNOME"))
-        && run(Path::new("gnome-shell"), &["--version"])
-            .is_some_and(|version| known_version(&version))
+    version().is_some_and(known)
+}
+
+/// Whether the extension is installed together with the client on the desktop in use.
+pub fn installed_by_default() -> bool {
+    version() == Some(TRIED)
 }
 
 impl Extension {

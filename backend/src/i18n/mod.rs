@@ -24,6 +24,8 @@ pub struct PanelLabels {
     pub time: &'static str,
     pub empty: &'static str,
     pub actions: fn(&str) -> &'static str,
+    pub installed: &'static str,
+    pub at_login: &'static str,
 }
 
 #[cfg(target_os = "linux")]

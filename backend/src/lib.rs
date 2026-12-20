@@ -2,6 +2,8 @@ mod check;
 mod client;
 mod commands;
 mod discovery;
+#[cfg(target_os = "linux")]
+mod emblem;
 mod engine;
 mod error;
 #[cfg(target_os = "linux")]
@@ -36,6 +38,9 @@ use tauri_plugin_notification::NotificationExt as _;
 
 const TICK: Duration = Duration::from_secs(5);
 const TICK_HIDDEN: Duration = Duration::from_secs(20);
+/// Time for a shell that already knows the extension to connect to the client.
+#[cfg(target_os = "linux")]
+const PANEL_ANSWER: Duration = Duration::from_secs(5);
 const STATE_EVENT: &str = "client-state";
 
 fn notify(app: &AppHandle, notice: notices::Notice) {
@@ -50,6 +55,8 @@ fn notify(app: &AppHandle, notice: notices::Notice) {
 /// Reads the state, updates the tray and notifies when the NAS stays unreachable.
 async fn watch(app: AppHandle, client: Arc<Client>) {
     let mut told_unreachable = false;
+    #[cfg(target_os = "linux")]
+    let mut marked = None;
     loop {
         client.tick().await;
         let snapshot = client.snapshot().await;
@@ -58,7 +65,10 @@ async fn watch(app: AppHandle, client: Arc<Client>) {
             tray.update(&snapshot, &settings.appearance.locale);
         }
         #[cfg(target_os = "linux")]
-        commands::publish(&app, &client).await;
+        {
+            commands::publish(&app, &client).await;
+            mark_folders(&app, &client, &mut marked).await;
+        }
         let _ = app.emit(STATE_EVENT, ());
         let unreachable = client
             .unreachable_for()
@@ -77,6 +87,32 @@ async fn watch(app: AppHandle, client: Arc<Client>) {
             () = tokio::time::sleep(if shown { TICK } else { TICK_HIDDEN }) => {},
             () = client.changed.notified() => {},
         }
+    }
+}
+
+/// Keeps the badge on the folders in sync, when they are not those of the last time.
+#[cfg(target_os = "linux")]
+async fn mark_folders(
+    app: &AppHandle,
+    client: &Client,
+    marked: &mut Option<Vec<std::path::PathBuf>>,
+) {
+    let Some(folders) = client.synced_folders().await else {
+        return;
+    };
+    if marked.as_ref() == Some(&folders) {
+        return;
+    }
+    let (Ok(config), Ok(data)) = (app.path().app_config_dir(), app.path().app_data_dir()) else {
+        return;
+    };
+    let wanted = folders.clone();
+    let done = tauri::async_runtime::spawn_blocking(move || {
+        emblem::Emblems::new(&config, &data).mark(&wanted);
+    })
+    .await;
+    if done.is_ok() {
+        *marked = Some(folders);
     }
 }
 
@@ -120,17 +156,14 @@ async fn configure(client: Arc<Client>) {
     }
 }
 
-/// Answers the GNOME extension when the preferences ask for it, and follows its commands.
+/// Installs the GNOME extension at the first start, and brings it to this version at the others.
 #[cfg(target_os = "linux")]
-fn start_panel(app: &App, client: &Arc<Client>) {
-    let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
-    let runtime = app.path().runtime_dir().ok();
-    app.manage(panel::Panel::new(runtime, sender));
-    let (handle, client) = (app.handle().clone(), client.clone());
-    tauri::async_runtime::spawn(async move {
-        if client.settings().await.panel {
-            let started = handle.state::<panel::Panel>().start();
-            let data = handle.path().data_dir().ok();
+async fn prepare_panel(app: AppHandle, client: Arc<Client>) {
+    let settings = client.settings().await;
+    match settings.panel {
+        Some(true) => {
+            let started = app.state::<panel::Panel>().start();
+            let data = app.path().data_dir().ok();
             let installed = tauri::async_runtime::spawn_blocking(move || {
                 data.is_some_and(|data| gnome::Extension::new(&data).install().is_ok())
             })
@@ -139,6 +172,28 @@ fn start_panel(app: &App, client: &Arc<Client>) {
                 client.log.write("GNOME extension not prepared");
             }
         }
+        Some(false) => {}
+        None => {
+            if !commands::adopt_panel(&app).await {
+                return;
+            }
+            tokio::time::sleep(PANEL_ANSWER).await;
+            if settings.notifications && !app.state::<panel::Panel>().connected() {
+                notify(&app, notices::panel_at_login(&settings.appearance.locale));
+            }
+        }
+    }
+}
+
+/// Prepares the GNOME extension and follows its commands.
+#[cfg(target_os = "linux")]
+fn start_panel(app: &App, client: &Arc<Client>) {
+    let (sender, mut commands) = tokio::sync::mpsc::unbounded_channel();
+    let runtime = app.path().runtime_dir().ok();
+    app.manage(panel::Panel::new(runtime, sender));
+    let (handle, client) = (app.handle().clone(), client.clone());
+    tauri::async_runtime::spawn(prepare_panel(handle.clone(), client.clone()));
+    tauri::async_runtime::spawn(async move {
         while let Some(command) = commands.recv().await {
             match command {
                 panel::Command::Open => tray::show_main(&handle),
@@ -160,6 +215,7 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         engine.clone(),
     ));
     app.manage(AppState::new(client.clone()));
+    titlebar::create_windows(app)?;
     let tray = tray::create(app.handle(), |app| {
         let Some(state) = app.try_state::<AppState>() else {
             return;
@@ -238,6 +294,7 @@ pub fn run() {
             titlebar::toggle_maximize_window,
             titlebar::close_window,
             titlebar::start_window_dragging,
+            titlebar::window_rounded,
         ])
         .build(tauri::generate_context!())
         .expect("error while building NAS Sync")

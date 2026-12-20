@@ -58,6 +58,14 @@ Feature: NAS Sync client
     When I scroll the history to its oldest entry
     Then the page has not moved
 
+  Scenario: The window has rounded corners except when maximized
+    Given the client is connected to the NAS
+    Then the corners of the window are rounded
+    When I maximize the window
+    Then the corners of the window are square
+    When I maximize the window
+    Then the corners of the window are rounded
+
   Scenario: The tray summary pauses and resumes the sync
     Given the tray summary is open with recent files
     Then the summary shows the state and the recent files

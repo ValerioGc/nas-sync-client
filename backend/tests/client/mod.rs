@@ -805,3 +805,34 @@ async fn the_files_found_by_a_new_sync_are_added_and_lost_events_are_made_up_for
         expected.map(|(path, action)| (path.to_owned(), action.to_owned()))
     );
 }
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_folders_in_sync_are_known_once_the_nas_has_named_them() {
+    let scratch = Scratch::new("client-marked");
+    let client = Client::new(scratch.0.clone(), Arc::new(Memory::default()), None);
+    assert_eq!(client.synced_folders().await, Some(Vec::new()));
+
+    {
+        let mut inner = client.inner.lock().await;
+        inner.settings = linked();
+        inner.settings.chosen = Some(BTreeMap::from([
+            ("a".into(), "/home/me/Photos".into()),
+            ("b".into(), "/home/me/Photos".into()),
+            ("c".into(), "/home/me/Other".into()),
+        ]));
+        let mut paused = remote("a", "paused");
+        paused.paused = true;
+        let mut revoked = remote("b", "revoked");
+        revoked.revoked = true;
+        inner.syncs = vec![paused, revoked, remote("c", "synced")];
+    }
+    assert_eq!(client.synced_folders().await, None);
+
+    client.inner.lock().await.refreshed = Some(Instant::now());
+    let photos = Some(vec![PathBuf::from("/home/me/Photos")]);
+    assert_eq!(client.synced_folders().await, photos);
+
+    client.inner.lock().await.problem = Some(ClientError::NasUnreachable);
+    assert_eq!(client.synced_folders().await, None);
+}

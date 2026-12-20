@@ -14,12 +14,14 @@ the NAS, through the `nas-sync-manager` application installed on the NAS. The de
 - Per-sync and overall states covering synced, syncing, paused, connecting and disconnected
   operation.
 - The folder of the computer opens in the file manager with a click on its path in the list.
+- On GNOME, a badge at the lower right of the icon of each folder in sync, in the file manager.
 - The history of the updated files, kept on the computer, with the changes still waiting for the
   NAS.
 - A tray icon with the state, a menu to pause or resume, open the client or quit, and a summary
   window with the state and the last updated files.
-- On GNOME, an optional extension with the icon of the client in the top bar. Its menu shows the
-  last updated files and the commands to open the client, pause or resume the sync and quit.
+- On GNOME, an extension installed together with the client, with its icon in the top bar for as long
+  as the client runs. Its menu shows the last updated files and the commands to open the client, pause
+  or resume the sync and quit.
 - Options for theme and language, available before a NAS is linked too, the NAS address, a step-by-step
   check of the connection, disconnection, notifications, startup with the system and with the window
   closed, the GNOME extension, bandwidth limits and the installed version, each in its own tab.
@@ -67,13 +69,28 @@ summary and a double click opens the client; on Linux the summary is in the tray
 
 ### GNOME extension
 
-GNOME shows no tray icons by itself. The option **Icon in the top bar**, off by default and present
-only on Linux, installs an extension for GNOME 45 to 49 in the folder of the user. At the first
-activation the icon appears after logging out and back in, since GNOME looks for new extensions
-only then. The icon is in the bar while the client runs.
+GNOME shows no tray icons by itself, so the client brings an extension of its own. On GNOME 48 the
+first start installs it in the folder of the user, both from the package and from the AppImage. The
+icon appears after logging out and back in, since GNOME looks for new extensions only then, and a
+notification says so. From then on the icon is in the bar while the client runs, even with the window
+closed, and its menu opens the client or quits it.
 
-Turning the option off removes the extension. It can also be turned off from a console or over SSH
-with `rm -r ~/.local/share/gnome-shell/extensions/nas-sync@nasos.com`, followed by a new login.
+On GNOME 45, 46, 47 and 49, where the extension was not tried, it is installed only by turning on
+**Icon in the top bar** in the options.
+
+Turning the option off removes the extension, and the next starts do not install it again. From a
+console or over SSH, with the account of the desktop, `gnome-extensions disable nas-sync@nasos.com`
+takes the icon away at once, and the client does not turn it on again.
+
+### Badge of the folders in sync
+
+On Linux with GNOME Files, the folders in sync have the icon of the theme in use with a badge at the
+lower right. A paused sync keeps the badge. The icon goes back to the previous one when the sync is
+removed or the computer is disconnected from the NAS, and a folder with an icon chosen by the user
+keeps it and shows no badge. After a change of the icon theme the badge follows at the next start of
+the client. The badge is not available on Windows.
+
+Without the client, `gio set -d <folder> metadata::custom-icon` gives a folder its icon back.
 
 ## NAS requirements
 

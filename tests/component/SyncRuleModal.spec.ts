@@ -24,9 +24,11 @@ it('creates a sync from a folder of the computer and a folder of a disk of the N
   const wrapper = mount(SyncRuleModal, { props: { busy: false, error: null } });
   await flushPromises();
   expect((button('rule_save') as HTMLButtonElement).disabled).toBe(true);
+  expect(button('rule_pc_path')?.textContent?.trim()).toBe('No folder selected');
+  expect(document.body.textContent).not.toContain('cannot be changed');
   button('rule_browse')?.click();
   await flushPromises();
-  expect(button('rule_pc_path')?.textContent).toBe('/home/me/Music');
+  expect(button('rule_pc_path')?.textContent?.trim()).toBe('/home/me/Music');
   expect((button('rule_name') as HTMLInputElement).value).toBe('Music');
   button('nas_folder')?.click();
   await flushPromises();
@@ -49,13 +51,14 @@ it('changes a sync but never its folder of the NAS, and shows a refusal', async 
   await flushPromises();
   expect(document.body.textContent).toContain('Data/Photos');
   expect(button('nas_browser')).toBeNull();
+  expect(document.body.textContent).toContain('The NAS folder cannot be changed');
   expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
     'Folder already synced',
   );
   vi.mocked(invoke).mockResolvedValue(null);
   button('rule_browse')?.click();
   await flushPromises();
-  expect(button('rule_pc_path')?.textContent).toBe('/home/me/Photos');
+  expect(button('rule_pc_path')?.textContent?.trim()).toBe('/home/me/Photos');
   const name = button('rule_name') as HTMLInputElement;
   name.value = 'Pictures';
   name.dispatchEvent(new Event('input'));
@@ -76,5 +79,22 @@ it('saves nothing while busy', async () => {
   await flushPromises();
   document.body.querySelector('form')?.dispatchEvent(new Event('submit'));
   expect(wrapper.emitted('change')).toBeUndefined();
+  wrapper.unmount();
+});
+
+it.each([
+  ['two-way', 'Two-way', 'in both directions'],
+  ['pc-to-nas', 'Computer to NAS', 'sent to the NAS'],
+  ['nas-to-pc', 'NAS to computer', 'sent to the computer'],
+] as const)('opens on the mode of the sync and describes it (%s)', (mode, title, hint) => {
+  const wrapper = mount(SyncRuleModal, {
+    props: { sync: sync({ mode }), busy: false, error: null },
+  });
+  const checked = [
+    ...document.body.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+  ].filter((input) => input.checked);
+  expect(checked.map((input) => input.value)).toEqual([mode]);
+  expect(checked[0]?.closest('label')?.textContent).toContain(title);
+  expect(checked[0]?.closest('label')?.textContent).toContain(hint);
   wrapper.unmount();
 });

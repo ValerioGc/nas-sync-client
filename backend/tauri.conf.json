@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "NAS Sync",
         "width": 1100,
         "height": 720,
@@ -26,6 +27,7 @@
       },
       {
         "label": "mini",
+        "create": false,
         "title": "NAS Sync",
         "url": "index.html#mini",
         "width": 360,

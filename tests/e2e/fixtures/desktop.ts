@@ -6,6 +6,7 @@ interface ClientFixture {
   history: HistoryEntry[];
   credentials: string;
   opened: string[];
+  maximized: boolean;
 }
 
 declare global {
@@ -40,6 +41,7 @@ export const test = base.extend<{ nativeClient: void }>({
           history: [],
           credentials: 'secret',
           opened: [],
+          maximized: false,
         };
         window.__clientFixture = fixture;
         const state = () => fixture.snapshot;
@@ -141,6 +143,11 @@ export const test = base.extend<{ nativeClient: void }>({
             state().syncs = state().syncs.filter((item) => item.id !== args.id);
           },
           panel_state: () => 'inactive',
+          window_rounded: () => !fixture.maximized,
+          toggle_maximize_window: () => {
+            fixture.maximized = !fixture.maximized;
+            window.dispatchEvent(new Event('resize'));
+          },
           update_state: () => ({ status: 'unavailable', version: '0.9.2' }),
           save_preferences: (args) => {
             state().preferences = args.preferences as Snapshot['preferences'];
