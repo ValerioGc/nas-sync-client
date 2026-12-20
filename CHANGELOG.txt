@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.3]
+
+### Added
+
+- Enhance window appearance and sync folder behavior.
+- Enhance client options and appearance settings.
+- Improve keyring handling and error logging for NAS connections.
+- Enhance NAS connection checks and history management.
+
 ## [0.9.2]
 
 ### Fixed
