@@ -171,6 +171,7 @@ fn handle(
 }
 
 pub fn https(handler: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Server {
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let mut roots = RootCertStore::empty();
     for certificate in CertificateDer::pem_slice_iter(CA.as_bytes()) {

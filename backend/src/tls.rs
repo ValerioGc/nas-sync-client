@@ -8,14 +8,16 @@ use rustls::{
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
         WebPkiServerVerifier,
     },
-    crypto::{ring::default_provider, CryptoProvider},
+    crypto::CryptoProvider,
     pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer, ServerName, UnixTime},
     CertificateError, ClientConfig, DigitallySignedStruct, Error, RootCertStore, SignatureScheme,
 };
 use std::sync::{Arc, Mutex};
 
+// rustls deprecates ring only because it lacks post-quantum key exchange.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> {
-    Arc::new(default_provider())
+    Arc::new(rustls::crypto::ring::default_provider())
 }
 
 /// The SHA-256 of some bytes, in lower-case hexadecimal.
