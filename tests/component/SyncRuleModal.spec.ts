@@ -23,6 +23,7 @@ const button = (testid: string) =>
 it('creates a sync from a folder of the computer and a folder of a disk of the NAS', async () => {
   const wrapper = mount(SyncRuleModal, { props: { busy: false, error: null } });
   await flushPromises();
+  expect(document.activeElement).toBe(button('rule_name'));
   expect((button('rule_save') as HTMLButtonElement).disabled).toBe(true);
   expect(button('rule_pc_path')?.textContent?.trim()).toBe('No folder selected');
   expect(document.body.textContent).not.toContain('cannot be changed');

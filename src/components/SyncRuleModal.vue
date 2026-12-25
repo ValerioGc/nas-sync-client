@@ -1,6 +1,6 @@
 <script setup lang="ts">
 
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import { useI18n } from '@/i18n/i18n';
 import { pickFolder } from '@/services/client';
 import type { ClientError, NewSync, SyncChange, SyncMode, SyncView } from '@/types';
@@ -30,6 +30,7 @@ const emit = defineEmits<{
 const { t, errorText } = useI18n();
 
 const MODES: SyncMode[] = ['two-way', 'pc-to-nas', 'nas-to-pc'];
+const field = useTemplateRef<HTMLInputElement>('field');
 const name = ref(props.sync?.name ?? '');
 const pcPath = ref(props.sync?.pcPath ?? '');
 const nasPath = ref(props.sync?.nasPath ?? '');
@@ -72,6 +73,8 @@ function save() {
   }
 }
 
+onMounted(() => field.value?.focus());
+
 </script>
 
 <template>
@@ -79,7 +82,7 @@ function save() {
     <form class="rule_form" @submit.prevent="save">
       <label class="field">
         {{ t('name') }}
-        <input v-model="name" maxlength="80" autofocus data-testid="rule_name" />
+        <input ref="field" v-model="name" maxlength="80" data-testid="rule_name" />
       </label>
 
       <div class="field">
