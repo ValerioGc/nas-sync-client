@@ -9,8 +9,8 @@ pub enum WindowError {
     Unavailable,
 }
 
-/// Creates the windows of the configuration. On Linux they are transparent, since the interface
-/// draws their rounded corners. Windows rounds the corners by itself.
+/// On Linux the windows are transparent, since the interface draws their rounded corners. Windows
+/// rounds them by itself.
 pub fn create_windows(app: &App) -> tauri::Result<()> {
     for config in &app.config().app.windows {
         let builder = WebviewWindowBuilder::from_config(app, config)?;

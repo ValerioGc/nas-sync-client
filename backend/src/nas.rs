@@ -1,5 +1,5 @@
-//! The gateway of the NAS, over HTTPS. The account password is used once to obtain the
-//! certificate of this computer, and the sync routes are reached with that certificate only.
+//! The gateway of the NAS, over HTTPS. The password is used once to obtain the certificate of this
+//! computer, which opens the sync routes.
 
 use crate::{error::ClientError, tls};
 use reqwest::{header, Client, Method, Response, StatusCode};
@@ -10,7 +10,6 @@ use std::time::Duration;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const SESSION_COOKIE: &str = "nas_session";
 
-/// HTTPS gateway address.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Endpoint {
     pub host: String,
@@ -63,7 +62,6 @@ fn unreachable(_: reqwest::Error) -> ClientError {
     ClientError::NasUnreachable
 }
 
-/// NAS authority and fingerprint collected during initial connection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Probe {
@@ -103,7 +101,6 @@ pub async fn probe(endpoint: &Endpoint) -> Result<Probe, ClientError> {
     })
 }
 
-/// Device certificate, private key, and NAS authority returned in PEM format.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Issued {
     pub certificate: String,
@@ -128,7 +125,6 @@ fn refused(response: &Response) -> ClientError {
     }
 }
 
-/// The value of the session cookie in what the sign-in answered.
 fn session_of(response: &Response) -> Option<String> {
     response
         .headers()
@@ -204,7 +200,6 @@ pub async fn enroll(
     result
 }
 
-/// NAS engine identity and port returned during pairing.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pairing {
@@ -212,14 +207,12 @@ pub struct Pairing {
     pub port: u16,
 }
 
-/// A folder of the data disks of the NAS.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Choice {
     pub name: String,
     pub path: String,
 }
 
-/// A sync as the NAS lists it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteSync {
@@ -238,7 +231,6 @@ pub struct RemoteSync {
     pub last_sync: Option<String>,
 }
 
-/// A new sync requested by the interface.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NewSync {
@@ -248,7 +240,6 @@ pub struct NewSync {
     pub mode: String,
 }
 
-/// Partial sync update preserving omitted fields.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SyncChange {

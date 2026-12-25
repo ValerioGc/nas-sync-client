@@ -1,8 +1,6 @@
-//! Supervises the bundled Syncthing process and its authenticated loopback API.
-//! The API key is stored locally and passed through the environment.
-//! Global discovery, relays, NAT traversal, telemetry, and automatic upgrades are disabled.
-//! Before starting a replacement, the client requests shutdown through the saved API port.
-//! Engine output is written to `engine.log` for each run.
+//! Runs the bundled Syncthing and talks to its API on the loopback. Global discovery, relays, NAT
+//! traversal, telemetry and automatic upgrades are off. The API key stays on this computer and goes
+//! through the environment. An engine left running is shut down before a new one starts.
 
 use crate::tls::sha256_hex;
 use serde::Deserialize;
@@ -34,7 +32,6 @@ pub const EVENTS_WAIT: u64 = 20;
 pub const VERSIONS_DAYS: u32 = 30;
 const LEFT_RUNNING_WAIT: Duration = Duration::from_secs(10);
 
-/// A folder of the sync on the computer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
     pub id: String,
@@ -45,7 +42,6 @@ pub struct Folder {
     pub paused: bool,
 }
 
-/// Folder progress reported by the engine.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderStatus {
@@ -86,7 +82,6 @@ pub fn program() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// A port free on the loopback right now.
 fn free_port() -> Option<u16> {
     TcpListener::bind(("127.0.0.1", 0))
         .and_then(|listener| listener.local_addr())
@@ -94,7 +89,6 @@ fn free_port() -> Option<u16> {
         .ok()
 }
 
-/// A random key of 32 hexadecimal characters.
 pub fn random_key() -> Option<String> {
     let mut bytes = [0u8; 32];
     ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes).ok()?;
@@ -129,8 +123,7 @@ pub fn key_in(home: &Path) -> Option<String> {
     Some(key)
 }
 
-/// The first configuration, written before the first start, so the engine is local-only before
-/// its API even answers.
+/// Written before the first start, so the engine is local-only before its API answers.
 pub fn first_config(listen_port: u16) -> String {
     format!(
         r#"<configuration version="37">
@@ -183,7 +176,6 @@ impl Engine {
         })
     }
 
-    /// Dedicated engine-home directory excluded from sync folders.
     pub fn home(&self) -> &Path {
         &self.home
     }
@@ -376,7 +368,6 @@ impl Engine {
         self.call(reqwest::Method::GET, path, None).await
     }
 
-    /// The identity of this computer in the sync.
     pub async fn device_id(&self) -> Result<String, String> {
         self.get("/rest/system/status")
             .await?
@@ -446,7 +437,6 @@ impl Engine {
         .map(drop)
     }
 
-    /// The devices the engine knows, by identity.
     pub async fn devices(&self) -> Result<Vec<String>, String> {
         Ok(ids(&self.get("/rest/config/devices").await?, "deviceID"))
     }
@@ -489,7 +479,6 @@ impl Engine {
         .map(drop)
     }
 
-    /// The folders the engine knows, by id.
     pub async fn folders(&self) -> Result<Vec<String>, String> {
         Ok(ids(&self.get("/rest/config/folders").await?, "id"))
     }
@@ -499,7 +488,6 @@ impl Engine {
             .map_err(|error| error.to_string())
     }
 
-    /// Whether the engine is connected to the NAS now.
     pub async fn connected(&self, id: &str) -> bool {
         self.get("/rest/system/connections")
             .await
@@ -516,7 +504,6 @@ impl Engine {
         })
     }
 
-    /// Whether the device has every change of the folder.
     pub async fn delivered(&self, folder: &str, device: &str) -> bool {
         self.get(&format!(
             "/rest/db/completion?folder={folder}&device={device}"
@@ -530,7 +517,6 @@ impl Engine {
         })
     }
 
-    /// Paths of the files a folder has, separated by `/`.
     pub async fn files(&self, folder: &str) -> Result<Vec<String>, String> {
         let tree = self
             .get(&format!("/rest/db/browse?folder={folder}"))

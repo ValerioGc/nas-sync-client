@@ -5,9 +5,7 @@ import type { Plugin } from 'vite';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-/**
- * Record the shipped module graph for the desktop bundle checks.
- */
+/** Records the modules of the bundle for its checks. */
 export function bundleReport(): Plugin {
   return {
     name: 'nas-sync-client:bundle-report',

@@ -702,7 +702,6 @@ async fn a_folder_that_only_receives_keeps_its_own_changes_out_of_the_history() 
     assert!(entries.is_empty());
 }
 
-/// A keyring that answers nothing, like one the desktop could not open.
 struct Broken;
 
 impl Secrets for Broken {

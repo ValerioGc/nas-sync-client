@@ -86,13 +86,11 @@ impl History {
         history
     }
 
-    /// Adds the newest entry, dropping the oldest beyond `LIMIT`.
     pub fn push(&mut self, entry: Entry) {
         self.entries.push_front(entry);
         self.entries.truncate(LIMIT);
     }
 
-    /// The newest `count` entries.
     pub fn latest(&self, count: usize) -> Vec<Entry> {
         self.entries.iter().take(count).cloned().collect()
     }
@@ -118,7 +116,6 @@ impl History {
         }
     }
 
-    /// Forgets the entries of folders no longer synced.
     pub fn retain_folders(&mut self, folders: &[String]) {
         self.entries.retain(|entry| folders.contains(&entry.folder));
     }

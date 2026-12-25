@@ -116,7 +116,6 @@ async fn mark_folders(
     }
 }
 
-/// Follows the events of the engine into the history.
 async fn follow(app: AppHandle, client: Arc<Client>) {
     let mut since = 0;
     loop {

@@ -1,6 +1,5 @@
-//! Initial trust confirmation and certificate-authority pinning for NAS connections.
-//! The initial connection captures the NAS authority and displays its fingerprint.
-//! Subsequent connections trust only the confirmed authority regardless of address changes.
+//! First trust and pinning of the authority of the NAS. The first connection shows its fingerprint,
+//! the next ones trust only the confirmed authority, whatever the address.
 
 use crate::error::ClientError;
 use rustls::{
@@ -20,7 +19,6 @@ fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-/// The SHA-256 of some bytes, in lower-case hexadecimal.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     ring::digest::digest(&ring::digest::SHA256, bytes)
         .as_ref()
@@ -29,14 +27,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// The certificates of a PEM text.
 pub fn certificates(pem: &str) -> Vec<CertificateDer<'static>> {
     CertificateDer::pem_slice_iter(pem.as_bytes())
         .filter_map(Result::ok)
         .collect()
 }
 
-/// The fingerprint of the authority in a PEM text, when there is one.
 pub fn authority_fingerprint(pem: &str) -> Option<String> {
     certificates(pem).first().map(|der| sha256_hex(der))
 }
@@ -63,8 +59,8 @@ fn verifier(authority_pem: &str) -> Result<Arc<WebPkiServerVerifier>, ClientErro
         .map_err(|_| ClientError::NotANas)
 }
 
-/// Verifies the NAS certificate authority independently of the connection hostname.
-/// NAS certificates may not contain every address assigned by the local network.
+/// Checks the authority and not the hostname, because a certificate may not hold every address of
+/// the NAS.
 #[derive(Debug)]
 struct Pinned(Arc<WebPkiServerVerifier>);
 
@@ -111,7 +107,6 @@ impl ServerCertVerifier for Pinned {
     }
 }
 
-/// Captures the initial server certificate chain before authority fingerprint confirmation.
 #[derive(Debug, Default)]
 pub struct Capture(Mutex<Vec<CertificateDer<'static>>>);
 
@@ -181,7 +176,6 @@ fn builder() -> Result<rustls::ConfigBuilder<ClientConfig, rustls::WantsVerifier
         .map_err(|_| ClientError::NetworkUnavailable)
 }
 
-/// Initial connection settings using certificate capture before trust confirmation.
 pub fn capturing() -> Result<(ClientConfig, Arc<Capture>), ClientError> {
     let capture = Arc::new(Capture::default());
     let config = builder()?

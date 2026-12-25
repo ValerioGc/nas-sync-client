@@ -1,6 +1,6 @@
-// Merge the current release branch into the main branch, bump the version, update the changelog, and push the release tag.
+// Releases the current branch.
 //
-//   npm run release:merge -- [--type=patch|minor|major] [--branch=main] [--dry-run]
+// npm run release:merge -- [--type=patch|minor|major] [--branch=main] [--dry-run]
 
 import { execFileSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -35,13 +35,7 @@ function latestReleaseTag() {
   return git('describe', '--tags', '--abbrev=0', '--match', 'v*');
 }
 
-/**
- * Determine the next version based on the current version, the latest tag, and the type of version bump.
- * @param {string} current - The current version.
- * @param {string | null} latest - The latest version tag, or null for the first release.
- * @param {string} bump - The type of version bump (patch, minor, major).
- * @returns {string} - The next version.
- */
+/** The next version, from the last tag or from the package before the first release. */
 function nextVersion(current, latest, bump) {
   if (!['patch', 'minor', 'major'].includes(bump)) {
     throw new Error(`Unknown release type "${bump}": use patch, minor or major.`);
@@ -64,11 +58,7 @@ function nextVersion(current, latest, bump) {
   return first !== -1 && ahead[first] > behind[first] ? current : bumps[bump].join('.');
 }
 
-/**
- * Write the new version to the relevant files and update the changelog.
- * @param {string} version - The new version to write.
- * @param {string | null} latest - The latest version tag, or null for the first release.
- */
+/** Updates the version files and the changelog. */
 function writeVersion(version, latest) {
   execSync(`npm version ${version} --no-git-tag-version --allow-same-version`, { stdio: 'ignore' });
   for (const [file, pattern, line] of versionFiles) {
@@ -91,10 +81,7 @@ function writeVersion(version, latest) {
   });
 }
 
-/**
- * Merge the release branch into the main branch, update the version, and push the changes.
- * @returns {void}
- */
+/** Merges into the main branch and pushes the tag. */
 function mergeRelease() {
   if (git('status', '--porcelain')) {
     throw new Error('The working tree is not clean: commit or stash the changes first.');

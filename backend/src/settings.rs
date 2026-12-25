@@ -1,4 +1,4 @@
-//! Persistent connection, certificate, and preferences in `client.json`. Private keys use
+//! Connection, certificate and preferences in `client.json`. The private key is kept by
 //! `secret.rs`.
 
 use crate::{error::ClientError, storage};
@@ -8,16 +8,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The NAS the computer is paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Link {
     pub name: String,
     pub host: String,
     pub port: u16,
-    /// Trusted NAS certificate authority in PEM format.
     pub authority: String,
-    /// The certificate of this computer, in PEM.
     pub certificate: String,
     /// The identity of the sync engine of the NAS and the port it listens on.
     pub nas_id: String,
@@ -33,21 +30,19 @@ pub struct Settings {
     pub autostart: bool,
     /// Whether the start with the system leaves the window closed.
     pub start_minimized: bool,
-    /// Whether the GNOME extension shows the client in the top bar, or nothing until it is decided.
-    /// The key `panel` of the earlier versions held the old default, so it is not read.
+    /// Nothing until it is decided. The key `panel` of the earlier versions held the old default,
+    /// so it is not read.
     #[serde(rename = "topBar")]
     pub panel: Option<bool>,
     /// Bandwidth limits in KiB/s, 0 for none.
     pub max_send_kbps: u32,
     pub max_recv_kbps: u32,
     pub appearance: Appearance,
-    /// Locally confirmed computer folders indexed by sync ID.
-    /// Only these paths are sent to the engine. Legacy settings adopt the first NAS list
-    /// when explicit folder choices have not yet been initialized.
+    /// The folders confirmed on this computer, by sync. Only these paths reach the engine. `None`
+    /// comes from older settings, which adopt the first list of the NAS.
     pub chosen: Option<BTreeMap<String, String>>,
 }
 
-/// The language and the theme of every window of the client.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Appearance {
@@ -88,7 +83,6 @@ impl Default for Settings {
     }
 }
 
-/// The preferences edited from the options dialog.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Preferences {

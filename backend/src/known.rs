@@ -1,8 +1,6 @@
-//! The files each synced folder already has, to tell a new file from a modified one. The engine
-//! reports both as modified.
-//!
-//! Only a 64-bit hash of each path is kept, 8 bytes in a file per folder. A hash written again
-//! removes the previous one, so a change only adds bytes to the file.
+//! The files each folder already has, to tell a new file from a modified one, since the engine
+//! reports both as modified. Only a 64-bit hash of each path is kept. A hash written again removes
+//! the previous one, so a change only adds bytes to the file.
 
 use crate::history::Entry;
 use std::{
@@ -20,7 +18,6 @@ pub struct Known {
     folders: HashMap<String, HashSet<u64>>,
 }
 
-/// FNV-1a, the same at every start of the client.
 pub fn hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
@@ -67,7 +64,6 @@ impl Known {
         true
     }
 
-    /// Notes all the files a folder has.
     pub fn learn<'a>(&mut self, folder: &str, paths: impl IntoIterator<Item = &'a str>) {
         let files: HashSet<u64> = paths.into_iter().map(hash).collect();
         self.write(folder, &files);
@@ -104,7 +100,6 @@ impl Known {
         }
     }
 
-    /// Forgets the folders no longer synced.
     pub fn retain_folders(&mut self, folders: &[String]) {
         self.folders.retain(|folder, _| folders.contains(folder));
         let kept: Vec<PathBuf> = folders.iter().map(|folder| self.path(folder)).collect();

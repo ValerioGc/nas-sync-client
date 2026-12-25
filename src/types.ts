@@ -67,7 +67,6 @@ export interface Preferences {
   maxRecvKbps: number;
 }
 
-/** State of the GNOME extension, null on other systems. */
 export type PanelState = 'unsupported' | 'inactive' | 'active' | null;
 
 export type UpdateStatus =

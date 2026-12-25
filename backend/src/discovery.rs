@@ -95,7 +95,6 @@ pub fn parse_reply(bytes: &[u8], source: SocketAddr, nonce: &str) -> Option<NasD
     device.valid().then_some(device)
 }
 
-/// Returns a list of broadcast addresses for the local machine's IPv4 network interfaces.
 fn broadcasts() -> Vec<Ipv4Addr> {
     #[cfg(target_os = "linux")]
     {

@@ -1,4 +1,4 @@
-//! Step-by-step check of the link to the NAS, and the network lookups it shares with the client.
+//! Checks the link to the NAS one step at a time. The client shares its network lookups.
 
 use crate::error::ClientError;
 use serde::Serialize;
@@ -30,7 +30,6 @@ pub enum Outcome {
     Skipped,
 }
 
-/// Result of a step, with a technical detail that is not translated.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Check {
     pub step: Step,
@@ -87,8 +86,7 @@ fn link_local(address: &SocketAddr) -> bool {
     matches!(address.ip(), IpAddr::V6(ip) if ip.is_unicast_link_local())
 }
 
-/// The addresses of `host` from the resolver of the system, in a stable order. Link-local ones
-/// are left out while there is another.
+/// In a stable order, with link-local addresses left out while there is another.
 pub async fn resolve(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
     let mut addresses: Vec<SocketAddr> =
         tokio::time::timeout(CONNECT_TIMEOUT, lookup_host((host, port)))
@@ -106,7 +104,6 @@ pub async fn resolve(host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
     Ok(addresses)
 }
 
-/// Opens a connection to the first address that answers, and says why when none does.
 pub async fn reach(addresses: &[SocketAddr]) -> Result<SocketAddr, String> {
     let mut reasons = Vec::new();
     for address in addresses {

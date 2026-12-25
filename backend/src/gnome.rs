@@ -1,5 +1,5 @@
-//! Installs the GNOME extension for the user and turns it on and off. A shell already running finds a
-//! new extension only at the next login.
+//! Installs the GNOME extension for the user and turns it on and off. A shell already running finds
+//! it only at the next login.
 
 use crate::{error::ClientError, storage, system_command, tray};
 use std::{
@@ -28,8 +28,8 @@ pub struct Extension {
     gsettings: PathBuf,
 }
 
-/// The list in the text of a GVariant. Anything but plain identities is refused, so the extensions
-/// of the user are never written back changed.
+/// Anything but plain identities is refused, so the extensions of the user are never written back
+/// changed.
 fn parse(text: &str) -> Option<Vec<String>> {
     let text = text.trim();
     let inner = text
@@ -62,13 +62,11 @@ fn run(program: &Path, arguments: &[&str]) -> Option<String> {
     String::from_utf8(system_command::output(&mut command, TIMEOUT)?).ok()
 }
 
-/// The major version in `text`, the answer of `gnome-shell --version`.
 fn major(text: &str) -> Option<u32> {
     text.split_whitespace()
         .find_map(|word| word.split('.').next()?.parse().ok())
 }
 
-/// Whether the extension names `version` among those it works with.
 fn known(version: u32) -> bool {
     let metadata: serde_json::Value = serde_json::from_str(FILES[0].1).unwrap_or_default();
     metadata["shell-version"]
@@ -85,7 +83,6 @@ fn version() -> Option<u32> {
         .and_then(|text| major(&text))
 }
 
-/// Whether the desktop in use is a GNOME the extension works with.
 pub fn supported() -> bool {
     version().is_some_and(known)
 }
@@ -130,7 +127,6 @@ impl Extension {
         }
     }
 
-    /// Writes the files that differ from those of this version.
     pub fn install(&self) -> Result<(), ClientError> {
         let texts = FILES.map(|(name, text)| (name.to_owned(), text.as_bytes()));
         let icons = tray::ICONS.map(|(name, bytes)| (format!("icons/{name}.png"), bytes));

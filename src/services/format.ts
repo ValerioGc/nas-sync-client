@@ -1,8 +1,6 @@
 import type { Locale } from '@/types';
 
-/**
- * Formats a localized timestamp, using the fallback for missing or sentinel dates.
- */
+/** Uses the fallback for a missing or empty date. */
 export function formatMoment(iso: string | null, locale: Locale, never: string) {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime()) || date.getUTCFullYear() < 2000) {

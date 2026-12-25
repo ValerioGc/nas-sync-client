@@ -1,6 +1,5 @@
-//! System-tray state, controls, and summary window placement.
-//! Windows opens the summary on a click and the main window on a double click.
-//! Linux exposes the summary through the tray menu.
+//! Tray icon and menu, with the place of the summary window. On Windows a click opens the summary
+//! and a double click the main window, on Linux the menu does.
 
 use crate::{
     client::{Snapshot, Status},
@@ -28,14 +27,12 @@ pub const MINIMIZED: &str = "--minimized";
 const REOPEN_AFTER_MS: u64 = 400;
 const MARGIN: f64 = 8.0;
 
-/// State-specific tray icon with a colored status indicator.
 fn icon(status: Status) -> Option<Image<'static>> {
     let name = icon_name(status);
     let (_, bytes) = ICONS.iter().find(|(icon, _)| *icon == name)?;
     Image::from_bytes(bytes).ok().map(Image::to_owned)
 }
 
-/// The icons of the client with its state, by name.
 pub const ICONS: [(&str, &[u8]); 4] = [
     ("synced", include_bytes!("../icons/tray/synced.png")),
     ("syncing", include_bytes!("../icons/tray/syncing.png")),
@@ -52,7 +49,6 @@ pub fn icon_name(status: Status) -> &'static str {
     }
 }
 
-/// Tray icon, mutable menu entries, and last displayed state.
 pub struct Tray<R: Runtime> {
     icon: TrayIcon<R>,
     summary: MenuItem<R>,

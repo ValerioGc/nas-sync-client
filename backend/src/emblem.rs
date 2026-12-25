@@ -1,8 +1,6 @@
-//! Shows in the file manager of the desktop which folders are in sync. The icon of each one becomes
-//! that of the theme with a badge at the lower right.
-//!
-//! The icon is an attribute GNOME keeps for the user (`metadata::custom-icon`), out of the folder, so
-//! nothing more is synced. An icon chosen by the user is never replaced.
+//! Marks the synced folders in the file manager, with a badge on the icon of the theme. The icon is
+//! a GNOME attribute outside the folder (`metadata::custom-icon`), so nothing more is synced, and
+//! one chosen by the user is never replaced.
 
 use crate::{known, storage, system_command};
 use reqwest::Url;
@@ -42,21 +40,19 @@ fn run(program: &Path, arguments: &[&str]) -> Option<String> {
     String::from_utf8(system_command::output(&mut command, TIMEOUT)?).ok()
 }
 
-/// Has the open windows of the file manager read the icon of a folder again. They follow the folder
-/// and not its attributes, so its permissions are written again as they are.
+/// The file manager follows the folder and not its attributes, so the permissions are written again
+/// as they are to refresh the icon.
 fn announce(folder: &str) {
     if let Ok(metadata) = fs::metadata(folder) {
         let _ = fs::set_permissions(folder, metadata.permissions());
     }
 }
 
-/// The value of an attribute in the answer of `gio info`.
 fn attribute<'a>(info: &'a str, name: &str) -> Option<&'a str> {
     info.lines()
         .find_map(|line| line.trim().strip_prefix(name)?.strip_prefix(": "))
 }
 
-/// The values of one key in each section of an `index.theme`.
 fn values<'a>(index: &'a str, wanted: &str) -> HashMap<&'a str, &'a str> {
     let mut section = "";
     let mut found = HashMap::new();
@@ -157,7 +153,6 @@ impl Emblems {
         }
     }
 
-    /// The themes in the order they are searched, the one in use first.
     fn theme_names(&self) -> Vec<String> {
         let current = run(
             &self.gsettings,
@@ -207,7 +202,6 @@ impl Emblems {
         run(&self.gio, &["info", "-a", &attributes, folder])
     }
 
-    /// Whether an icon is one of those written here.
     fn own(&self, icon: &str) -> bool {
         Url::parse(icon)
             .ok()
@@ -255,7 +249,6 @@ impl Emblems {
         Some(())
     }
 
-    /// Marks these folders and no other.
     pub fn mark(&self, folders: &[PathBuf]) {
         let wanted: BTreeSet<String> = folders
             .iter()

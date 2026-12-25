@@ -1,5 +1,4 @@
-//! Commands invoked by the windows. Each command validates its input and fails with an error code.
-//! Network and engine work runs outside the window thread.
+//! Commands invoked by the windows. Each one validates its input and fails with an error code.
 
 use crate::{
     check::Report,
@@ -107,7 +106,6 @@ pub async fn move_nas(state: State<'_, AppState>, host: String, port: u16) -> An
     exclusive(&state, "move_nas", state.client.move_link(&host, port)).await
 }
 
-/// Checks each step of the saved link, from the address to the exchange of files.
 #[tauri::command]
 pub async fn check_connection(state: State<'_, AppState>) -> Answer<Report> {
     state.client.check().await
@@ -184,7 +182,6 @@ pub async fn save_preferences(
     Ok(())
 }
 
-/// Installs or removes the GNOME extension, and starts or stops answering it.
 #[cfg(target_os = "linux")]
 async fn change_panel(app: &AppHandle, client: &Client, enabled: bool) -> Answer<()> {
     let data = app
@@ -216,8 +213,8 @@ async fn change_panel(app: &AppHandle, client: &Client, enabled: bool) -> Answer
     changed
 }
 
-/// Installs the GNOME extension at the first start of the client, unless the choice was already made.
-/// After a failure the next start tries again. Returns whether the extension was installed now.
+/// Only at the first start and unless the choice was already made. A failure is tried again at the
+/// next start. Returns whether it was installed now.
 #[cfg(target_os = "linux")]
 pub async fn adopt_panel(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
@@ -248,7 +245,6 @@ pub async fn adopt_panel(app: &AppHandle) -> bool {
     adopted.is_ok()
 }
 
-/// Gives the GNOME extension the state and the latest files.
 #[cfg(target_os = "linux")]
 pub async fn publish(app: &AppHandle, client: &Client) {
     let snapshot = client.snapshot().await;
@@ -257,7 +253,6 @@ pub async fn publish(app: &AppHandle, client: &Client) {
         .publish(panel::view(&snapshot, &entries));
 }
 
-/// The state of the GNOME extension, or nothing on other systems.
 #[cfg(target_os = "linux")]
 #[tauri::command]
 pub async fn panel_state(panel: State<'_, Panel>) -> Answer<Option<PanelState>> {
@@ -295,7 +290,6 @@ pub fn update_state() -> UpdateState {
     }
 }
 
-/// Enables or disables the start of the client with the system, as the preferences require.
 pub fn apply_autostart(app: &AppHandle, enabled: bool) {
     let launcher = app.autolaunch();
     if launcher.is_enabled().unwrap_or(false) != enabled {

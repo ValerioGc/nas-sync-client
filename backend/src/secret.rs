@@ -14,8 +14,8 @@ const ACCOUNT: &str = "device-key";
 /// Stands for a line break in the stored key. It never appears in a PEM document.
 const LINE_BREAK: &str = "|";
 
-/// The key on a single line. A GNOME keyring without a password is a text file with one value per
-/// line, and a value on several lines makes the whole file unreadable, for every application.
+/// A GNOME keyring without a password is a text file with one value per line, and a value on
+/// several lines makes the whole file unreadable for every application.
 fn one_line(key: &str) -> String {
     key.lines().collect::<Vec<_>>().join(LINE_BREAK)
 }
@@ -61,7 +61,6 @@ impl Secrets for Keyring {
     }
 }
 
-/// In-memory credential store restricted to tests.
 #[cfg(test)]
 #[derive(Default)]
 pub struct Memory(std::sync::Mutex<Option<String>>);

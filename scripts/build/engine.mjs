@@ -1,9 +1,8 @@
-// Puts the official Syncthing binary of the platform beside the client, as the sidecar Tauri
-// bundles (backend/binaries/syncthing-<target>), after checking it against the SHA-256 the
-// release publishes. The version is the one Debian 13 ships on the NAS.
+// Puts the official Syncthing beside the client as the sidecar Tauri bundles
+// (backend/binaries/syncthing-<target>), after checking its published SHA-256. The version is the
+// one of Debian 13 on the NAS.
 //
-//   node scripts/build/engine.mjs          # downloads it once, then keeps it
-//
+//   node scripts/build/engine.mjs
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -44,7 +43,6 @@ export function sidecar(engine, root = ROOT) {
   return join(root, 'backend', 'binaries', `syncthing-${engine.target}${extension}`);
 }
 
-/** Refuses an archive whose SHA-256 is not the one of the release. */
 export function verify(bytes, expected) {
   const actual = createHash('sha256').update(bytes).digest('hex');
   if (actual !== expected) {

@@ -1,4 +1,4 @@
-//! NAS connection, sync reconciliation, and engine state shared by windows and the tray.
+//! Connection with the NAS, configuration of the engine and state shared by windows and tray.
 
 use crate::{
     check::{self, Check, Outcome, Report, Step},
@@ -21,23 +21,19 @@ use std::{
 };
 use tokio::sync::{Mutex, Notify};
 
-/// NAS polling interval while sync state remains unchanged.
 const REFRESH_EVERY: Duration = Duration::from_secs(30);
 
-/// Maximum pairing wait for the engine to become ready.
 const ENGINE_WAIT: Duration = Duration::from_secs(20);
 
 /// Wait for the engine to link to a NAS whose sync port answers.
 const LINK_WAIT: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 20 });
 
-/// Time the first link with the NAS may take. The NAS opens its sync port only once a sync exists,
-/// and the engine tries again at its own intervals.
+/// The NAS opens its sync port only once a sync exists, and the engine tries again at its own
+/// intervals.
 const CONNECT_WAIT: Duration = Duration::from_secs(60);
 
-/// Unreachable duration before an offline notification is shown.
 pub const UNREACHABLE_NOTICE: Duration = Duration::from_secs(300);
 
-/// Maximum number of history entries returned to a window.
 const HISTORY_SHOWN: usize = 200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -60,7 +56,6 @@ pub enum Exchange {
     Disconnected,
 }
 
-/// Window-visible connection metadata excluding certificates and private keys.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkView {
@@ -70,7 +65,6 @@ pub struct LinkView {
     pub fingerprint: String,
 }
 
-/// A sync as the windows show it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncView {
@@ -106,7 +100,6 @@ struct Inner {
     gateway: Option<Gateway>,
     syncs: Vec<RemoteSync>,
     volumes: Vec<Choice>,
-    /// Most recent NAS request failure.
     problem: Option<ClientError>,
     unreachable_since: Option<Instant>,
     refreshed: Option<Instant>,
@@ -116,7 +109,6 @@ struct Inner {
     local: HashMap<String, FolderStatus>,
     /// Addresses of the sync port of the NAS given to the engine.
     addresses: Vec<String>,
-    /// Why the engine did not reach the sync port the last time it tried.
     dial_error: Option<String>,
     /// Last folders and addresses given to the engine, again after changes or engine restart.
     applied: Option<(Vec<Folder>, Vec<String>)>,
@@ -136,7 +128,6 @@ impl Inner {
         }
     }
 
-    /// Whether a sync has to exchange files now.
     fn active(&self) -> bool {
         !self.settings.paused
             && self.syncs.iter().any(|sync| {
@@ -157,7 +148,6 @@ pub struct Client {
     pub changed: Notify,
 }
 
-/// The name of this computer, as the system calls it.
 pub fn computer_name() -> String {
     std::env::var("COMPUTERNAME")
         .ok()
@@ -172,14 +162,12 @@ pub fn overlaps(first: &Path, second: &Path) -> bool {
     first.starts_with(second) || second.starts_with(first)
 }
 
-/// System directories excluded from sync destinations.
 const SYSTEM_FOLDERS: [&str; 14] = [
     "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/opt", "/proc", "/root", "/run", "/sbin",
     "/sys", "/usr", "/var",
 ];
 
-/// Rejects disk roots, the complete home directory, system paths, and application data
-/// directories.
+/// Disk roots, the whole home, system folders and those of the applications.
 pub fn forbidden(folder: &Path, own: &[&Path]) -> bool {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
     let windows = [
@@ -206,7 +194,6 @@ pub fn chosen_here(chosen: Option<&BTreeMap<String, String>>, sync: &RemoteSync)
     chosen.is_none_or(|chosen| chosen.get(&sync.id) == Some(&sync.pc_path))
 }
 
-/// The folder of the NAS with the name of its disk in place of its identity.
 pub fn nas_label(path: &str, volumes: &[Choice]) -> String {
     let (disk, rest) = path.split_once('/').unwrap_or((path, ""));
     let disk = volumes
@@ -220,7 +207,6 @@ pub fn nas_label(path: &str, volumes: &[Choice]) -> String {
     }
 }
 
-/// Combines NAS metadata and local engine state for a sync.
 pub fn view_of(
     sync: &RemoteSync,
     local: Option<&FolderStatus>,
@@ -273,7 +259,6 @@ pub fn view_of(
     }
 }
 
-/// The state of the whole client, and why it is not in sync when it is not.
 pub fn overall(
     settings: &Settings,
     engine_running: bool,
@@ -366,7 +351,6 @@ impl Client {
             .ok_or(ClientError::EngineUnavailable)
     }
 
-    /// Waits up to `ENGINE_WAIT` for the engine before pairing.
     async fn ready_engine(&self) -> Result<&Engine, ClientError> {
         let deadline = Instant::now() + ENGINE_WAIT;
         loop {
@@ -395,7 +379,6 @@ impl Client {
         settings::save(&self.directory, settings)
     }
 
-    /// Current state exposed to application windows.
     pub async fn snapshot(&self) -> Snapshot {
         let inner = self.inner.lock().await;
         let paused = inner.settings.paused;
@@ -438,7 +421,6 @@ impl Client {
         }
     }
 
-    /// Elapsed time since the NAS became unreachable.
     pub async fn unreachable_for(&self) -> Option<Duration> {
         self.inner
             .lock()
@@ -468,7 +450,6 @@ impl Client {
         entries
     }
 
-    /// Fetches the NAS authority fingerprint for initial trust confirmation.
     pub async fn probe(&self, host: &str, port: u16) -> Result<Probe, ClientError> {
         nas::probe(&Endpoint::new(host, port)?).await
     }
@@ -569,8 +550,7 @@ impl Client {
         Ok(())
     }
 
-    /// Unpairs this computer and removes its NAS sync rules while preserving files on both
-    /// devices.
+    /// Removes the syncs of this computer from the NAS and keeps the files on both sides.
     pub async fn disconnect(&self) -> Result<(), ClientError> {
         let mut inner = self.inner.lock().await;
         if let Some(gateway) = inner.gateway.take() {
@@ -608,7 +588,6 @@ impl Client {
         inner.gateway.clone().ok_or(ClientError::NotPaired)
     }
 
-    /// The folders of the data disks of the NAS under `path`, the disks at its root.
     pub async fn folders(&self, path: &str) -> Result<Vec<Choice>, ClientError> {
         let gateway = Self::gateway(&*self.inner.lock().await)?;
         let choices = gateway.folders(path).await?;
@@ -618,7 +597,6 @@ impl Client {
         Ok(choices)
     }
 
-    /// Application settings and engine-home directories excluded from sync destinations.
     fn own_folders(&self) -> Vec<&Path> {
         let mut own = vec![self.directory.as_path()];
         if let Some(engine) = &self.engine {
@@ -720,7 +698,6 @@ impl Client {
         self.after_change().await
     }
 
-    /// The folder of this computer chosen for a sync.
     pub async fn local_folder(&self, id: &str) -> Result<PathBuf, ClientError> {
         let inner = self.inner.lock().await;
         inner
@@ -731,8 +708,7 @@ impl Client {
             .ok_or(ClientError::InvalidSync)
     }
 
-    /// The folders of this computer in sync, paused ones included. Nothing while the NAS has not
-    /// said which they are.
+    /// Paused ones included. Nothing while the NAS has not said which they are.
     #[cfg(target_os = "linux")]
     pub async fn synced_folders(&self) -> Option<Vec<PathBuf>> {
         let inner = self.inner.lock().await;
@@ -751,7 +727,6 @@ impl Client {
         })
     }
 
-    /// Stops or starts every sync of this computer.
     pub async fn set_paused(&self, paused: bool) -> Result<(), ClientError> {
         let mut inner = self.inner.lock().await;
         let mut settings = inner.settings.clone();
@@ -794,7 +769,6 @@ impl Client {
         Ok(())
     }
 
-    /// Invalidates cached engine configuration after restart.
     pub async fn engine_started(&self) {
         self.inner.lock().await.applied = None;
         self.apply().await;
@@ -808,9 +782,8 @@ impl Client {
         }
     }
 
-    /// The sync addresses of the NAS. The engine is a static program that cannot resolve names
-    /// such as `nas.local`, so the system resolves them here. The last known ones stay valid
-    /// while the name does not answer.
+    /// The engine is a static program that cannot resolve names such as `nas.local`, so the system
+    /// resolves them here. The last addresses stay valid while the name does not answer.
     async fn sync_addresses(&self, link: &Link) -> Vec<String> {
         match check::resolve(&link.host, link.sync_port).await {
             Ok(addresses) => addresses
@@ -825,7 +798,6 @@ impl Client {
         }
     }
 
-    /// Reconciles engine preferences, devices, and sync folders, removing obsolete entries.
     pub async fn reconcile(&self) -> Result<(), String> {
         let engine = match self.engine.as_ref().filter(|engine| engine.is_running()) {
             Some(engine) => engine,
@@ -932,8 +904,8 @@ impl Client {
         self.log.changed("state", state);
     }
 
-    /// Checks the saved link one step at a time. A step that needs a failed one is skipped, like
-    /// the sync port and the link of the engine while no sync is active.
+    /// A step that needs a failed one is skipped, like the sync port and the link of the engine
+    /// while no sync is active.
     pub async fn check(&self) -> Result<Report, ClientError> {
         let link = self
             .inner
@@ -1032,7 +1004,6 @@ impl Client {
         [port, Check::passed(Step::Link, "")]
     }
 
-    /// Reads the syncs from the NAS now.
     pub async fn refresh(&self) {
         let Ok(gateway) = Self::gateway(&*self.inner.lock().await) else {
             return;
@@ -1047,8 +1018,7 @@ impl Client {
         inner.refreshed = Some(Instant::now());
         match answer {
             Ok(syncs) => {
-                // Preserves folder choices from syncs created before explicit local
-                // confirmation was introduced.
+                // Keeps the syncs created before the folders had to be confirmed here.
                 if inner.settings.chosen.is_none() {
                     let mut settings = inner.settings.clone();
                     settings.chosen = Some(
@@ -1126,7 +1096,7 @@ impl Client {
     }
 
     /// Marks the changes of a folder as sent once the NAS has them all. Only those recorded before
-    /// the question are marked, since the engine knows a change before it reports it.
+    /// the question count, since the engine knows a change before it reports it.
     async fn confirm_sent(&self, engine: &Engine, folder: &str, nas_id: &str) {
         let waiting = self
             .history
@@ -1142,8 +1112,7 @@ impl Client {
         }
     }
 
-    /// Reads the files of the folders whose files are not known, like those synced before the
-    /// client kept them.
+    /// Reads the files of the folders synced before the client kept them.
     async fn learn_files(&self, engine: &Engine) {
         let folders: Vec<String> = self
             .inner
@@ -1194,8 +1163,8 @@ impl Client {
             for entry in &mut entries {
                 known.label(entry);
             }
-            // The engine keeps a limited number of events, and the changes of the lost ones are
-            // read again from its folders.
+            // The engine keeps a limited number of events, so the lost changes are read again from
+            // its folders.
             let first = events.iter().filter_map(|event| event["id"].as_u64()).min();
             if first.is_some_and(|first| first > since + 1) {
                 known.retain_folders(&[]);

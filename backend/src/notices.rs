@@ -1,16 +1,13 @@
-//! Deduplicated system notifications for conflicts, sync failures, and prolonged NAS
-//! unavailability.
+//! System notifications for conflicts, failures and a NAS unreachable for long, without repeats.
 
 use crate::{history::Entry, i18n};
 
-/// Localized notification title and body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Notice {
     pub title: &'static str,
     pub body: String,
 }
 
-/// Notification for conflicting or failed file updates.
 pub fn of_entries(entries: &[Entry], locale: &str) -> Option<Notice> {
     let labels = i18n::notice_labels(locale);
     let conflicts: Vec<&Entry> = entries.iter().filter(|entry| entry.conflict).collect();
@@ -38,7 +35,6 @@ pub fn of_entries(entries: &[Entry], locale: &str) -> Option<Notice> {
     Some(Notice { title, body })
 }
 
-/// The notification of a NAS out of reach.
 pub fn unreachable(locale: &str) -> Notice {
     let labels = i18n::notice_labels(locale);
     Notice {

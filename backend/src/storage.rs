@@ -29,7 +29,6 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, ClientError> 
         .map_err(|_| ClientError::StorageUnavailable)
 }
 
-/// Writes a JSON file.
 pub fn write<T: Serialize>(path: &Path, value: &T) -> Result<(), ClientError> {
     let bytes = serde_json::to_vec(value).map_err(|_| ClientError::StorageUnavailable)?;
     write_bytes(path, &bytes)

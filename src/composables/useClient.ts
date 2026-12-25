@@ -10,9 +10,8 @@ export const STATE_EVENT = 'client-state';
 export const REFRESH_MS = 30_000;
 
 /**
- * Window state refreshed by native events and a visible-window polling fallback.
- * History is requested only after a NAS connection is available.
- * @param historyLimit - How many entries of the history the window shows.
+ * Follows the native events and polls while the window is visible. The history is read only once a
+ * NAS is linked.
  */
 export function useClient(historyLimit: number) {
   const snapshot = ref<Snapshot | null>(null);
@@ -35,11 +34,7 @@ export function useClient(historyLimit: number) {
     }
   }
 
-  /**
-   * Runs a change of the client, one at a time, then reads the state again.
-   * @param action - The change to run.
-   * @returns Whether it succeeded.
-   */
+  /** Runs one change at a time, then reads the state again. Returns whether it succeeded. */
   async function run(action: () => Promise<unknown>) {
     if (busy.value) {
       return false;

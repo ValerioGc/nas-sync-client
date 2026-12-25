@@ -1,5 +1,5 @@
-//! The state of the client for the GNOME extension, over a socket in the runtime folder of the user.
-//! The client writes a line of JSON at each change and reads one command per line.
+//! The state of the client for the GNOME extension, over a socket in the runtime folder of the
+//! user. A line of JSON at each change, one command per line back.
 
 use crate::{
     client::Snapshot,
@@ -49,7 +49,6 @@ impl Command {
     }
 }
 
-/// Whether the extension can be used, and whether it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PanelState {
