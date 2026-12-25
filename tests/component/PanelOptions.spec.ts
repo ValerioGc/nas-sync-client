@@ -18,7 +18,7 @@ it('is off at first, and says when the icon appears', async () => {
   await wrapper.get(SWITCH).setValue(true);
   expect(wrapper.emitted('update:modelValue')).toEqual([[true]]);
   await wrapper.setProps({ modelValue: true });
-  expect(wrapper.get(NOTE).text()).toContain('after logging out');
+  expect(wrapper.get(NOTE).text()).toContain('from the next login');
   expect(options('active', true).get(NOTE).text()).toBe('The icon is in the top bar');
 });
 

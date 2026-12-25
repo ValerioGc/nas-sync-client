@@ -105,7 +105,7 @@ When('I turn on the start with the system and the GNOME extension', async ({ pag
   await page.getByRole('tab', { name: 'GNOME extension' }).click();
   await expect(page.getByTestId('options_panel')).not.toBeChecked();
   await page.getByText('Icon in the top bar').click();
-  await expect(page.getByTestId('panel_note')).toContainText('after logging out');
+  await expect(page.getByTestId('panel_note')).toContainText('from the next login');
   await page.getByTestId('options_save').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -225,7 +225,7 @@ When('I check the connection in the options', async ({ page }) => {
 
 Then('the closed sync port of the NAS is named', async ({ page }) => {
   await expect(page.getByTestId('check_result')).toContainText('The connection failed');
-  await expect(page.getByTestId('check_port')).toContainText('its sync port cannot be reached');
+  await expect(page.getByTestId('check_port')).toContainText('Sync port of the NAS not reachable');
   await expect(page.getByTestId('check_link')).toContainText('Not checked');
 });
 

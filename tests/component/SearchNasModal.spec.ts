@@ -27,7 +27,7 @@ it('finds the NAS of the network and lets a configured one be chosen', async () 
   const rows = document.body.querySelectorAll('[data-testid="nas_row"]');
   expect(rows).toHaveLength(2);
   expect(rows[1]?.textContent).toContain('Initial setup required');
-  expect(rows[1]?.textContent).toContain('The NAS was detected successfully');
+  expect(rows[1]?.textContent).toContain('NAS found but not configured yet');
   expect(rows[1]?.querySelector('button')?.disabled).toBe(true);
   rows[0]?.querySelector('button')?.click();
   expect(wrapper.emitted('select')).toEqual([[nas()]]);

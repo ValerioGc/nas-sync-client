@@ -49,7 +49,7 @@ export default {
   configured: 'Configured',
   setupRequired: 'Initial setup required',
   setupRequiredDescription:
-    'The NAS was detected successfully. Complete the initial setup in the NAS web interface to connect this computer and synchronize folders.',
+    'NAS found but not configured yet. The initial setup has to be completed from its web interface.',
   status_unconfigured: 'No NAS connected',
   status_paused: 'Sync paused',
   status_connecting: 'Connecting to the NAS',
@@ -144,11 +144,9 @@ export default {
   startMinimizedHint: 'At login the sync starts without opening the window',
   panelSection: 'GNOME extension',
   panel: 'Icon in the top bar',
-  panelHint:
-    'The menu of the icon shows the latest synced files and the commands to open, pause and quit the client',
+  panelHint: 'The menu of the icon shows the latest synced files and the main commands',
   panelActive: 'The icon is in the top bar',
-  panelLogin:
-    'At the first activation the icon appears after logging out of the session and back in',
+  panelLogin: 'The icon appears from the next login',
   panelUnsupported: 'The extension requires the GNOME desktop, versions 45 to 49',
   bandwidthSection: 'Bandwidth',
   maxSend: 'Upload limit (KiB/s)',
@@ -175,7 +173,7 @@ export default {
   errorNetworkUnavailable: 'Network unavailable',
   errorNasUnreachable: 'NAS unreachable. Check the network connection and the NAS address',
   errorNasNotConfigured:
-    'The NAS was detected successfully. Initial setup in the NAS web interface is required before connecting this computer and synchronizing folders.',
+    'NAS not configured yet. The initial setup has to be completed from its web interface',
   errorNotANas: 'The address does not answer as a NAS',
   errorTrustChanged: 'The NAS certificate does not match the confirmed one',
   errorInvalidCredentials: 'Wrong username or password',
@@ -188,11 +186,10 @@ export default {
   errorSecretUnavailable: 'System keyring unavailable. Check its state and try again',
   errorInvalidSync: 'Invalid data',
   errorFolderTaken: 'Folder already synced',
-  errorNotConnected: 'The link to the sync service of the NAS is not active yet',
+  errorNotConnected: 'Connection to the sync service of the NAS not active yet',
   errorSyncPortUnreachable:
-    'The NAS answers, but its sync port cannot be reached. The files will be sent when the link is back',
-  errorFolderNotOpened: 'The folder was not opened. Check that it is still present on the computer',
-  errorExtensionNotChanged:
-    'The GNOME extension was not changed. The other extensions were left as they were',
+    'Sync port of the NAS not reachable. The files will be sent when the connection is back',
+  errorFolderNotOpened: 'Folder not opened. It may no longer be on the computer',
+  errorExtensionNotChanged: 'The GNOME extension was not changed',
   errorBusy: 'An operation is already running',
 } as const;

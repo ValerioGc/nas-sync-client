@@ -102,8 +102,8 @@ it('warns that a NAS found by its IP needs setup before creating syncs', async (
   await flushPromises();
   const warning = wrapper.get('[data-testid="wizard_error"]');
   expect(warning.classes()).toContain('warning_message');
-  expect(warning.text()).toContain('The NAS was detected successfully');
-  expect(warning.text()).toContain('connect this computer and synchronize folders');
+  expect(warning.text()).toContain('NAS found but not configured yet');
+  expect(warning.text()).toContain('initial setup has to be completed');
   expect(wrapper.find('[data-testid="wizard_fingerprint"]').exists()).toBe(false);
   expect(wrapper.get('[data-testid="wizard_test"]').attributes('disabled')).toBeUndefined();
   wrapper.unmount();

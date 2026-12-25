@@ -52,7 +52,7 @@ it('names the failed step and what was not checked', async () => {
     ),
   );
   expect(wrapper.text()).toContain('The connection failed');
-  expect(wrapper.get('[data-testid="check_port"]').text()).toContain('cannot be reached');
+  expect(wrapper.get('[data-testid="check_port"]').text()).toContain('not reachable');
   expect(wrapper.get('[data-testid="check_link"]').text()).toContain('Not checked');
   expect(wrapper.text()).toContain('only with at least one active sync');
 });

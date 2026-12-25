@@ -112,9 +112,7 @@ it('opens the folder of a sync and says when it cannot', async () => {
   });
   byTestId('open_folder')?.click();
   await flushPromises();
-  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
-    'The folder was not opened',
-  );
+  expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('Folder not opened');
   byTestId('open_options')?.click();
   await flushPromises();
   expect(document.body.querySelector('[role="alert"]')).toBeNull();

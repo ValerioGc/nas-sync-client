@@ -2,7 +2,7 @@ import type en from '@/i18n/lang/en';
 
 export default {
   appTitle: 'NAS Sync',
-  appDescription: 'Sincronizzazione dispositivi con il NAS',
+  appDescription: 'Sincronizzazione di cartelle tra il computer e il NAS',
   close: 'Chiudi',
   language: 'Lingua',
   theme: 'Tema',
@@ -51,7 +51,7 @@ export default {
   configured: 'Configurato',
   setupRequired: 'Configurazione iniziale richiesta',
   setupRequiredDescription:
-    'Il NAS è stato rilevato correttamente. Per collegare questo computer e sincronizzare le cartelle, è necessario completare la configurazione iniziale nell’interfaccia web del NAS.',
+    'NAS trovato ma non ancora configurato. È necessario completare la configurazione iniziale dalla sua interfaccia web.',
   status_unconfigured: 'Nessun NAS collegato',
   status_paused: 'Sincronizzazione sospesa',
   status_connecting: 'Collegamento al NAS in corso',
@@ -148,11 +148,9 @@ export default {
   startMinimizedHint: 'All’accesso al sistema la sincronizzazione parte senza aprire la finestra',
   panelSection: 'Estensione GNOME',
   panel: 'Icona nella barra superiore',
-  panelHint:
-    'Il menu dell’icona mostra gli ultimi file sincronizzati e i comandi per aprire, sospendere e chiudere il client',
+  panelHint: 'Il menu dell’icona mostra gli ultimi file sincronizzati e i comandi principali',
   panelActive: 'L’icona è presente nella barra superiore',
-  panelLogin:
-    'Alla prima attivazione l’icona compare dopo la disconnessione dalla sessione e un nuovo accesso',
+  panelLogin: 'L’icona compare dal prossimo accesso alla sessione',
   panelUnsupported: 'L’estensione richiede il desktop GNOME, versioni da 45 a 49',
   bandwidthSection: 'Banda',
   maxSend: 'Limite di invio (KiB/s)',
@@ -169,7 +167,7 @@ export default {
   updateChecking: 'Ricerca di aggiornamenti in corso',
   updateCurrent: 'Nessun aggiornamento disponibile',
   updateAvailable: 'Versione {version} disponibile',
-  updateDownloading: 'Scaricamento della versione {version} in corso',
+  updateDownloading: 'Download della versione {version} in corso',
   updateReady: 'Versione {version} pronta, attiva dopo il riavvio dell’app',
   updateFailed: 'Aggiornamento non riuscito',
   openApp: 'Apri NAS Sync',
@@ -180,7 +178,7 @@ export default {
   errorNasUnreachable:
     "NAS non raggiungibile. Verificare la connessione di rete e l'indirizzo del NAS",
   errorNasNotConfigured:
-    'Il NAS è stato rilevato correttamente. È necessario completare la configurazione iniziale nell’interfaccia web del NAS prima di collegare questo computer e sincronizzare le cartelle.',
+    'NAS non ancora configurato. È necessario completare la configurazione iniziale dalla sua interfaccia web',
   errorNotANas: "L'indirizzo non risponde come un NAS",
   errorTrustChanged: 'Il certificato del NAS non corrisponde a quello confermato',
   errorInvalidCredentials: 'Nome utente o password errati',
@@ -196,10 +194,9 @@ export default {
   errorFolderTaken: 'Cartella già sincronizzata',
   errorNotConnected: 'Collegamento al servizio di sincronizzazione del NAS non ancora attivo',
   errorSyncPortUnreachable:
-    'Il NAS risponde, ma la sua porta di sincronizzazione non è raggiungibile. I file verranno inviati al ripristino del collegamento',
+    'Porta di sincronizzazione del NAS non raggiungibile. I file verranno inviati al ripristino del collegamento',
   errorFolderNotOpened:
-    'Apertura della cartella non riuscita. Verificare che la cartella sia ancora presente sul computer',
-  errorExtensionNotChanged:
-    'Modifica dell’estensione per GNOME non riuscita. Le altre estensioni non sono state modificate',
+    'Apertura della cartella non riuscita. La cartella potrebbe non essere più presente sul computer',
+  errorExtensionNotChanged: 'Modifica dell’estensione per GNOME non riuscita',
   errorBusy: 'Operazione già in corso',
 } as const satisfies Record<keyof typeof en, string>;
