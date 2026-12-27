@@ -21,9 +21,16 @@ struct Desktop {
     emblems: Emblems,
 }
 
+/// Another process writes the program, since a test running a command at the same moment would keep
+/// it open and the system refuses to start a file open for writing.
 fn program(path: &Path, script: &str) {
-    fs::write(path, script).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+    let draft = path.with_extension("draft");
+    fs::write(&draft, script).unwrap();
+    let installed = Command::new("install")
+        .args(["-m", "700"])
+        .args([&draft, path])
+        .status();
+    assert!(installed.unwrap().success());
 }
 
 impl Desktop {
